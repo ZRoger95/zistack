@@ -7,8 +7,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --test skills/zi-guardrails/scripts/init.nodetest.mjs skills/zi-guardrails/scripts/ruleset-audit.nodetest.mjs skills/zi-setup/scripts/setup.nodetest.mjs",
-    "test:checks": "node --test --experimental-strip-types skills/zi-guardrails/assets/checks/tests/docBudget.nodetest.ts skills/zi-guardrails/assets/checks/tests/prBody.nodetest.ts skills/zi-guardrails/assets/checks/tests/cssComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/noSourceComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/prMerge.nodetest.ts skills/zi-guardrails/assets/checks/tests/fuzz.nodetest.ts"
+    "test": "node --test skills/zi-guardrails/scripts/init.nodetest.mjs skills/zi-guardrails/scripts/ruleset-audit.nodetest.mjs skills/zi-setup/scripts/setup.nodetest.mjs skills/zi-mode/scripts/check-refs.nodetest.mjs skills/zi-panel/scripts/panel.nodetest.mjs",
+    "test:checks": "node --test --experimental-strip-types skills/zi-guardrails/assets/checks/tests/docBudget.nodetest.ts skills/zi-guardrails/assets/checks/tests/prBody.nodetest.ts skills/zi-guardrails/assets/checks/tests/cssComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/noSourceComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/prMerge.nodetest.ts skills/zi-guardrails/assets/checks/tests/fuzz.nodetest.ts",
+    "check:refs": "node skills/zi-mode/scripts/check-refs.mjs --root ."
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

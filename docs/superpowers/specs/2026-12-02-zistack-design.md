@@ -1,7 +1,7 @@
 # zistack 设计：跨 harness 个人技能栈
 
 日期：2026-12-02
-状态：已实现（A 期；B 期另行计划）
+状态：已实现（A + B 期）
 范围：学习 pstack 骨架、沉淀 ZiLucidRedis 工程实践、借用 dsh 治理模式，建成单一事实源、跨 harness 的个人技能栈。分两期：A 期工程护栏（guardrails），B 期工作流路由（workflow）。不改任何现有产品代码。
 
 ## 1. 意图：为什么做

@@ -6,7 +6,30 @@ import { readBinding, writeBinding } from './lib/binding.mjs';
 import { collectEnv, detectHarness, HARNESS_NAMES, hasSignals } from './lib/detect-harness.mjs';
 import { installSkills } from './lib/install.mjs';
 
-const DEFAULT_SKILLS = ['zi-guardrails', 'zi-setup'];
+export const DEFAULT_SKILLS = [
+  'zi-guardrails',
+  'zi-setup',
+  'zi-mode',
+  'zi-panel',
+  'zi-reflect',
+  'zi-correct',
+  'principle-laziness-protocol',
+  'principle-foundational-thinking',
+  'principle-redesign-from-first-principles',
+  'principle-attack-the-premise',
+  'principle-subtract-before-you-add',
+  'principle-minimize-reader-load',
+  'principle-model-the-domain',
+  'principle-migrate-callers-then-delete-legacy-apis',
+  'principle-separate-before-serializing-shared-state',
+  'principle-prove-it-works',
+  'principle-fix-root-causes',
+  'principle-sequence-verifiable-units',
+  'principle-test-behavior-not-implementation',
+  'principle-guard-the-context-window',
+  'principle-build-the-lever',
+  'principle-encode-lessons-in-structure',
+];
 const EXTRA_DIRS = {
   'claude-code': ['.claude/skills'],
   cursor: ['.cursor/skills'],
@@ -104,6 +127,9 @@ export async function runSetup(argv, io = {}) {
   if (options.audit) {
     lines.push('## 已安装技能', '', '- 无（audit 不写入）', '');
     lines.push('## 计划安装', '', ...(skills.length === 0 ? ['- 无'] : skills.map((name) => `- ${name}`)), '');
+    if (missing.length > 0) {
+      lines.push('## 未找到', '', ...missing.map((name) => `- ${name}：技能仓库里没有这个技能`), '');
+    }
     lines.push('下一步：确认后去掉 --audit 重跑；再用工程的护栏入口装项目机械层。', '');
     stdout.write(`${lines.join('\n')}\n`);
     return missing.length > 0 ? 1 : 0;

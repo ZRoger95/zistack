@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { readBinding, writeBinding } from './lib/binding.mjs';
 import { detectHarness } from './lib/detect-harness.mjs';
 import { installSkills } from './lib/install.mjs';
-import { runSetup } from './setup.mjs';
+import { runSetup, DEFAULT_SKILLS } from './setup.mjs';
 
 const SKILL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -38,6 +38,25 @@ const CURSOR = {
   scheduler: 'native',
   subagentTool: 'Task',
 };
+
+const PRINCIPLE_NAMES = [
+  'principle-laziness-protocol',
+  'principle-foundational-thinking',
+  'principle-redesign-from-first-principles',
+  'principle-attack-the-premise',
+  'principle-subtract-before-you-add',
+  'principle-minimize-reader-load',
+  'principle-model-the-domain',
+  'principle-migrate-callers-then-delete-legacy-apis',
+  'principle-separate-before-serializing-shared-state',
+  'principle-prove-it-works',
+  'principle-fix-root-causes',
+  'principle-sequence-verifiable-units',
+  'principle-test-behavior-not-implementation',
+  'principle-guard-the-context-window',
+  'principle-build-the-lever',
+  'principle-encode-lessons-in-structure',
+];
 
 describe('detectHarness', () => {
   test('工具标记优先识别 doubao', () => {
@@ -142,7 +161,7 @@ describe('installSkills', () => {
 
 describe('runSetup', () => {
   test('--audit 零写入', async () => {
-    const repo = makeRepo(['zi-guardrails', 'zi-setup']);
+    const repo = makeRepo(DEFAULT_SKILLS);
     const target = tempDir();
     const stdout = capture();
     const code = await runSetup(['--target', target, '--audit'], {
@@ -158,7 +177,7 @@ describe('runSetup', () => {
   });
 
   test('安装成功写入绑定与技能，返回 0', async () => {
-    const repo = makeRepo(['zi-guardrails', 'zi-setup']);
+    const repo = makeRepo(DEFAULT_SKILLS);
     const target = tempDir();
     const code = await runSetup(['--target', target], {
       cwd: target,
@@ -176,7 +195,7 @@ describe('runSetup', () => {
   });
 
   test('--harness 覆盖自动探测并写 user 来源', async () => {
-    const repo = makeRepo(['zi-guardrails', 'zi-setup']);
+    const repo = makeRepo(DEFAULT_SKILLS);
     const target = tempDir();
     const stdout = capture();
     const code = await runSetup(['--target', target, '--harness', 'doubao'], {
@@ -192,7 +211,7 @@ describe('runSetup', () => {
   });
 
   test('ZISTACK_HARNESS 环境变量作为覆盖入口', async () => {
-    const repo = makeRepo(['zi-guardrails', 'zi-setup']);
+    const repo = makeRepo(DEFAULT_SKILLS);
     const target = tempDir();
     process.env.ZISTACK_HARNESS = 'cursor';
     try {
@@ -221,7 +240,7 @@ describe('runSetup', () => {
   });
 
   test('自动探测落 unknown 时提示手动指定', async () => {
-    const repo = makeRepo(['zi-guardrails', 'zi-setup']);
+    const repo = makeRepo(DEFAULT_SKILLS);
     const target = tempDir();
     const stdout = capture();
     const code = await runSetup(['--target', target, '--audit'], {
@@ -261,6 +280,58 @@ describe('runSetup', () => {
       stdout: capture(),
     });
     assert.equal(code, 2);
+  });
+
+  test('默认清单含 22 项 B 期技能', async () => {
+    assert.equal(DEFAULT_SKILLS.length, 22);
+    const repo = makeRepo(DEFAULT_SKILLS);
+    const target = tempDir();
+    const stdout = capture();
+    const code = await runSetup(['--target', target, '--audit'], {
+      cwd: target,
+      detectHarness: () => CURSOR,
+      repoRoot: repo,
+      stderr: capture(),
+      stdout,
+    });
+    assert.equal(code, 0);
+    const text = stdout.text();
+    for (const name of ['zi-mode', 'zi-panel', 'zi-reflect', 'zi-correct', ...PRINCIPLE_NAMES]) {
+      assert.ok(text.includes(`- ${name}`), `计划安装缺少 ${name}`);
+    }
+  });
+
+  test('--skills 指定时只装指定项', async () => {
+    const repo = makeRepo(DEFAULT_SKILLS);
+    const target = tempDir();
+    const stdout = capture();
+    const code = await runSetup(['--target', target, '--audit', '--skills', 'zi-mode'], {
+      cwd: target,
+      detectHarness: () => CURSOR,
+      repoRoot: repo,
+      stderr: capture(),
+      stdout,
+    });
+    assert.equal(code, 0);
+    assert.ok(stdout.text().includes('- zi-mode'));
+    assert.equal(stdout.text().includes('- zi-panel'), false);
+  });
+
+  test('默认清单有目录缺失时退出 1 并报告未找到', async () => {
+    const missingName = 'principle-laziness-protocol';
+    const repo = makeRepo(DEFAULT_SKILLS.filter((name) => name !== missingName));
+    const target = tempDir();
+    const stdout = capture();
+    const code = await runSetup(['--target', target, '--audit'], {
+      cwd: target,
+      detectHarness: () => CURSOR,
+      repoRoot: repo,
+      stderr: capture(),
+      stdout,
+    });
+    assert.equal(code, 1);
+    assert.match(stdout.text(), /未找到/u);
+    assert.ok(stdout.text().includes(missingName));
   });
 
   test('SKILL.md 引用路径一致', () => {
