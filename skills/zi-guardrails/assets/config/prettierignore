@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+.agents
+.claude
+.cursor
+.fuzz
+.screenshots
+package-lock.json
+pnpm-lock.yaml
+guardrails-report.md

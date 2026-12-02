@@ -1,0 +1,5 @@
+node_modules
+*.bak
+.fuzz
+.screenshots
+guardrails-report.md

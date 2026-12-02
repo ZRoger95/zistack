@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [{{BRANCH}}]
+  pull_request:
+    branches: [{{BRANCH}}]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: {{NODE_VERSION}}
+          cache: npm
+      - name: PR body
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node --experimental-strip-types scripts/checks/check-pr-body.ts
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build --if-present
+      # smoke：需要时安装浏览器并取消下面两行注释
+      # - run: npx playwright install --with-deps chromium
+      # - run: npm run smoke

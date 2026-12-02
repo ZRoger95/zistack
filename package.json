@@ -1,0 +1,26 @@
+{
+  "name": "zistack",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test skills/zi-guardrails/scripts/init.nodetest.mjs skills/zi-guardrails/scripts/ruleset-audit.nodetest.mjs skills/zi-setup/scripts/setup.nodetest.mjs",
+    "test:checks": "node --test --experimental-strip-types skills/zi-guardrails/assets/checks/tests/docBudget.nodetest.ts skills/zi-guardrails/assets/checks/tests/prBody.nodetest.ts skills/zi-guardrails/assets/checks/tests/cssComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/noSourceComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/prMerge.nodetest.ts skills/zi-guardrails/assets/checks/tests/fuzz.nodetest.ts"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-parser-oxc": "^0.1.1",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "jiti": "^2.7.0",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.1",
+    "vitest": "^5.1.2"
+  }
+}
