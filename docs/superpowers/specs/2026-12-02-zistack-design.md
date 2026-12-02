@@ -1,8 +1,8 @@
 # zistack 设计：跨 harness 个人技能栈
 
 日期：2026-12-02
-状态：已实现（A + B 期）
-范围：学习 pstack 骨架、沉淀 ZiLucidRedis 工程实践、借用 dsh 治理模式，建成单一事实源、跨 harness 的个人技能栈。分两期：A 期工程护栏（guardrails），B 期工作流路由（workflow）。不改任何现有产品代码。
+状态：已实现（A + B 期；C 期自身门禁已装，见 6.7）
+范围：学习 pstack 骨架、沉淀 ZiLucidRedis 工程实践、借用 dsh 治理模式，建成单一事实源、跨 harness 的个人技能栈。分两期：A 期工程护栏（guardrails），B 期工作流路由（workflow）；C 期为自己装门禁，见 6.7。不改任何现有产品代码。
 
 ## 1. 意图：为什么做
 
@@ -140,6 +140,17 @@ zistack/
 - spec 写当前状态与取舍（待评审/已实现/已废弃），plan 是执行记录，完成后文件头标状态。
 - 能机检的规则必须落成 gate，不靠文字重复（dsh / encode-lessons-in-structure）。
 
+### 6.7 C 期：自身门禁（狗食）
+
+zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset 两层。
+
+- CI：`.github/workflows/ci.yml`，单 job `check`；`pull_request`（opened / synchronize / reopened / edited）与 `push: master` 触发。步骤：PR 正文四段检查 → `npm ci` → `npm test` → `npm run test:checks` → `npm run check:refs`。
+- 与 `assets/github/ci.npm.yml` 的两处有意偏离（不回灌模板）：模板调 `npm run check` 与 `npm run build --if-present`，本仓库既无聚合脚本也无构建，按实际三条命令写；正文检查直接指向 `skills/zi-guardrails/assets/checks/check-pr-body.ts`，不复制到 `scripts/checks/`，避免两份实现分叉。
+- actions 用 `checkout@v7` 与 `setup-node@v7`（两者运行时均为 node24，避开 node20 弃用告警）；`node-version: 22` 是项目运行时，与 `engines` 对齐，不随 action 升。
+- ruleset `protect-master`：目标默认分支，`pull_request`（批准数 0、`allowed_merge_methods: ["squash"]`）、`required_status_checks: check`（`strict` 关）、`deletion`、`non_fast_forward`；bypass 为空，含 owner 在内一律走 PR。仓库级只留 squash，`allow_auto_merge` 与 `delete_branch_on_merge` 打开。
+- 已知代价：`init.mjs --apply` 会把手写的 `ci.yml` 判为冲突，这是预期状态；加 `--force` 会覆盖回模板并因缺 `npm run check` 变红。
+- 未做：lint / prettier / commitlint / husky / `check:docs` 尚未装进本仓库，当前只有测试门禁。给 22 个技能跑 lint 会产生存量问题，需单独一轮清理，装前先评估。
+
 ## 7. 验收
 
 - 五个 harness 分别打开同一项目，都能经 AGENTS.md 索引路由到同一份技能，正文零改动。
@@ -168,7 +179,7 @@ zistack/
 - init.mjs 重建（spec 5.3 为契约）。
 - panel 脚本的 CLI 探测与调用细节。
 - 模板具体内容（取自 ZiLucidRedis 真实文件，占位符化）。
-- zistack 自身 CI 与 GitHub 远端（远端由用户建，gh 档狗食）。
+- zistack 自身 CI 与 GitHub 远端：已完成，见 6.7（远端 `ZRoger95/zistack`，CI 与 ruleset 均已生效）。
 
 自查补充的约定（构建者视角自查后我的决定，非用户已确认项）：
 
@@ -176,7 +187,9 @@ zistack/
 - zi-setup 与 zi-guardrails/init.mjs 是两个入口、两件事：setup 管 harness 侧（绑定 + junction 技能），init 管项目侧（机械层文件）；先 setup 后 init，可共享探测工具函数但不合并入口。
 - 无 slash 技能 UI 的 harness：AGENTS.md 索引直接写"非平凡任务先读 skills/zi-mode/SKILL.md 并照做"，路由不依赖调用 UI（同 pstack CC 适配的 Read-and-follow 思路）。
 
-## 10. 待用户操作
+## 10. 用户侧动作（已完成 / 待办）
 
-- 建 GitHub 远端（可选，gh 档狗食与自身 CI 需要）。
+- 建 GitHub 远端：已完成（`ZRoger95/zistack`，2026-12-02），自身 CI 与 gh 档狗食均已跑通，见 6.7。
+- 设仓库 ruleset 与合并方式：已完成（`protect-master`），见 6.7。
+- 是否把 lint / prettier / commitlint / husky / `check:docs` 也装进自身仓库：待评估，见 6.7 末条。
 - 文件夹 ZiSkills → zistack 改名：排在最后，全部任务完成后由用户自行处理；实现期间一律用当前路径。
