@@ -149,7 +149,7 @@ zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset �
 - actions 用 `checkout@v7` 与 `setup-node@v7`（两者运行时均为 node24，避开 node20 弃用告警）；`node-version: 22` 是项目运行时，与 `engines` 对齐，不随 action 升。
 - ruleset `protect-master`：目标默认分支，`pull_request`（批准数 0、`allowed_merge_methods: ["squash"]`）、`required_status_checks: check`（`strict` 关）、`deletion`、`non_fast_forward`；bypass 为空，含 owner 在内一律走 PR。仓库级只留 squash，`allow_auto_merge` 与 `delete_branch_on_merge` 打开。
 - 已知代价：`init.mjs --apply` 会把手写的 `ci.yml` 判为冲突，这是预期状态；加 `--force` 会覆盖回模板并因缺 `npm run check` 变红。
-- 未做：lint / prettier / commitlint / husky / `check:docs` 尚未装进本仓库，当前只有测试门禁。给 22 个技能跑 lint 会产生存量问题，需单独一轮清理，装前先评估。
+- 边界（已定，不再重复评估）：本仓库门禁只到 CI 与 ruleset 两层，不装 lint / prettier / commitlint / husky / `check:docs`，也不把 `assets/checks/*` 复制到 `scripts/checks/`。理由：zistack 是技能库不是产品项目，`assets/` 是取自 ZiLucidRedis 的模板、不该按本仓风格改写，检查脚本以 `assets` 为唯一实现。`init.mjs --audit` 在这类仓库上仍会列出这些"待写入"，属模板视角的误报，按不适用处理。机械层的完整验收（`--apply` 后 `npm run check` 全绿）在新项目里做。
 
 ## 7. 验收
 
@@ -191,5 +191,5 @@ zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset �
 
 - 建 GitHub 远端：已完成（`ZRoger95/zistack`，2026-12-02），自身 CI 与 gh 档狗食均已跑通，见 6.7。
 - 设仓库 ruleset 与合并方式：已完成（`protect-master`），见 6.7。
-- 是否把 lint / prettier / commitlint / husky / `check:docs` 也装进自身仓库：待评估，见 6.7 末条。
+- 是否把 lint / prettier / commitlint / husky / `check:docs` 也装进自身仓库：已定不装，边界见 6.7 末条；机械层验收改到新项目做。
 - 文件夹 ZiSkills → zistack 改名：排在最后，全部任务完成后由用户自行处理；实现期间一律用当前路径。
