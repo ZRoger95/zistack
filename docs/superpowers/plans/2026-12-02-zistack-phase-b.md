@@ -2,6 +2,8 @@
 
 状态：已实现（B 期）
 
+勾选口径：执行时的 `- [ ]` 原样保留、不回填勾选；完成状态以本行状态为准。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在 zistack 落地 B 期工作流层——zi-mode 路由技能 + 7 个中立化 playbook + 16 个原则叶子 + worker.md + zi-panel 评审团（三档降级，含档②脚本）+ zi-reflect/zi-correct，并用一个可机检的引用闭合门禁（check-refs）保证子集不漂移，最后在 zistack 自身狗食冒烟。
