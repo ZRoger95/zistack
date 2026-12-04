@@ -251,7 +251,7 @@ describe('runSetup', () => {
       stderr: capture(),
       stdout,
     });
-    assert.equal(code, 0);
+    assert.equal(code, 2);
     assert.match(stdout.text(), /--harness/u);
     assert.match(stdout.text(), /能力来源：assumed/u);
     assert.match(stdout.text(), /不写绑定文件/u);
@@ -269,7 +269,7 @@ describe('runSetup', () => {
       stderr: capture(),
       stdout,
     });
-    assert.equal(code, 0);
+    assert.equal(code, 2);
     assert.equal(existsSync(join(target, '.agents', 'bindings', 'unknown.md')), false);
     assert.equal(existsSync(join(target, '.agents', 'skills', 'zi-guardrails', 'SKILL.md')), true);
     assert.match(stdout.text(), /绑定文件：未写入/u);
@@ -290,7 +290,7 @@ describe('runSetup', () => {
       stderr: capture(),
       stdout,
     });
-    assert.equal(code, 0);
+    assert.equal(code, 2);
     assert.equal(existsSync(stale), false);
     assert.match(stdout.text(), /已清理历史占位绑定/u);
   });
@@ -381,5 +381,108 @@ describe('runSetup', () => {
     for (const match of matches) {
       assert.equal(existsSync(join(SKILL_ROOT, match)), true, `缺少 ${match}`);
     }
+  });
+});
+
+describe('绑定层', () => {
+  const UNKNOWN = { ...CURSOR, name: 'unknown' };
+  const REPO = () => makeRepo(['zi-guardrails']);
+
+  function run(target, args, extra = {}) {
+    const stdout = capture();
+    const stderr = capture();
+    return runSetup(['--target', target, '--skills', 'zi-guardrails', ...args], {
+      cwd: target,
+      detectHarness: (env) =>
+        Array.isArray(env?.markers) && env.markers.includes('doubao') ? { ...CURSOR, name: 'doubao' } : UNKNOWN,
+      env: {},
+      repoRoot: REPO(),
+      stderr,
+      stdout,
+      ...extra,
+    }).then((code) => ({ code, stderr, stdout }));
+  }
+
+  test('无信号无绑定：退出 2，stderr 给可复制命令', async () => {
+    const target = tempDir();
+    const { code, stderr } = await run(target, []);
+    assert.equal(code, 2);
+    assert.match(stderr.text(), /--harness doubao/u);
+    assert.equal(existsSync(join(target, '.agents', 'skills', 'zi-guardrails', 'SKILL.md')), true);
+  });
+
+  test('--harness 写绑定并记 origin-source: user', async () => {
+    const target = tempDir();
+    const { code } = await run(target, ['--harness', 'doubao']);
+    assert.equal(code, 0);
+    const text = readFileSync(join(target, '.agents', 'bindings', 'doubao.md'), 'utf8');
+    assert.match(text, /^- origin-source: user$/mu);
+    assert.match(text, /^- last-used-at: /mu);
+  });
+
+  test('再不带参：命中绑定层，只更 last-used-at', async () => {
+    const target = tempDir();
+    writeBinding(
+      target,
+      { canSelectModel: true, capabilitySource: 'user', headlessClis: [], name: 'cursor', scheduler: 'native', subagentTool: 'Task' },
+      new Date('2026-12-01T00:00:00.000Z'),
+    );
+    const before = readFileSync(join(target, '.agents', 'bindings', 'cursor.md'), 'utf8');
+
+    const { code, stdout } = await run(target, []);
+
+    assert.equal(code, 0);
+    assert.match(stdout.text(), /能力来源：binding（源自 user）/u);
+    const after = readFileSync(join(target, '.agents', 'bindings', 'cursor.md'), 'utf8');
+    assert.match(after, /^- detected-at: 2026-12-01T00:00:00\.000Z$/mu);
+    assert.doesNotMatch(after, /^- last-used-at: 2026-12-01T00:00:00\.000Z$/mu);
+    assert.notEqual(after, before);
+  });
+
+  test('--audit 命中绑定层：零写入', async () => {
+    const target = tempDir();
+    writeBinding(target, CURSOR, new Date('2026-12-01T00:00:00.000Z'));
+    const path = join(target, '.agents', 'bindings', 'cursor.md');
+    const before = { content: readFileSync(path, 'utf8'), mtime: statSync(path).mtimeMs };
+
+    const { code } = await run(target, ['--audit']);
+
+    assert.equal(code, 0);
+    assert.equal(readFileSync(path, 'utf8'), before.content);
+    assert.equal(statSync(path).mtimeMs, before.mtime);
+  });
+
+  test('两份有效绑定：退出 2，stderr 列候选', async () => {
+    const target = tempDir();
+    writeBinding(target, CURSOR, new Date('2026-12-01T00:00:00.000Z'));
+    writeBinding(
+      target,
+      { canSelectModel: false, capabilitySource: 'user', headlessClis: [], name: 'doubao', scheduler: 'native', subagentTool: null },
+      new Date('2026-12-01T00:00:00.000Z'),
+    );
+
+    const { code, stderr } = await run(target, []);
+
+    assert.equal(code, 2);
+    assert.match(stderr.text(), /cursor/u);
+    assert.match(stderr.text(), /doubao/u);
+  });
+
+  test('绑定超 30 天：视为无效，退出 2', async () => {
+    const target = tempDir();
+    writeBinding(target, CURSOR, new Date('2026-01-01T00:00:00.000Z'));
+
+    const { code } = await run(target, []);
+
+    assert.equal(code, 2);
+  });
+
+  test('链接失败叠加无信号：2 优先于 1', async () => {
+    const target = tempDir();
+    const { code } = await run(target, [], {
+      install: () => ({ copied: [], failed: [{ name: 'zi-guardrails', reason: 'boom' }], linked: [] }),
+    });
+
+    assert.equal(code, 2);
   });
 });

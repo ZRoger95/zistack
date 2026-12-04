@@ -10,7 +10,7 @@ import { listAssets } from './lib/assets.mjs';
 import { detect } from './lib/detect.mjs';
 import { classify, normalizeContent } from './lib/plan.mjs';
 import { renderReport } from './lib/report.mjs';
-import { runCli } from './init.mjs';
+import { detectLintStaged, runCli } from './init.mjs';
 
 const SKILL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -217,6 +217,73 @@ describe('renderReport', () => {
     assert.match(report, /auto-merge/u);
     assert.doesNotMatch(report, /已通过/u);
   });
+
+  test('无 predict 时只有四节', () => {
+    const report = renderReport({
+      detection: fakeDetection(),
+      options: { mode: 'audit', tools: 'web' },
+      plan: { conflicts: [], ready: [], write: [] },
+    });
+    for (const heading of ['## 预计首次 check', '## 生成物与格式检查', '## 运行环境提示']) {
+      assert.equal(report.includes(heading), false);
+    }
+  });
+
+  test('predict 全空时不追加空节', () => {
+    const report = renderReport({
+      detection: fakeDetection(),
+      options: { mode: 'audit', tools: 'web' },
+      plan: { conflicts: [], ready: [], write: [] },
+      predict: { uncoveredFiles: [{ ext: '.vue', count: 0 }], buildScripts: [], envNotes: [] },
+    });
+    assert.equal(report.includes('## 预计首次 check'), false);
+    assert.equal(report.includes('## 生成物与格式检查'), false);
+    assert.equal(report.includes('## 运行环境提示'), false);
+  });
+
+  test('predict 有内容时三节按序追加在四节之后', () => {
+    const report = renderReport({
+      detection: fakeDetection(),
+      options: { mode: 'audit', tools: 'web' },
+      plan: { conflicts: [], ready: [], write: [] },
+      predict: {
+        sourceComments: 3,
+        cssComments: 1,
+        uncoveredFiles: [{ ext: '.vue', count: 7 }],
+        style: { semi: false, withSemi: 12, total: 210, decided: true },
+        buildScripts: ['node scripts/build-dict.mjs'],
+        envNotes: ['仓库未关联远端，CI 不会运行'],
+      },
+    });
+
+    assert.match(report, /source-comments：3 条/u);
+    assert.match(report, /CSS 注释：1 条/u);
+    assert.match(report, /\.vue 未覆盖 7 个文件/u);
+    assert.match(report, /风格：semi:false（12\/210 行带分号）/u);
+
+    const order = [
+      '## 已就绪',
+      '## 本次写入',
+      '## 冲突待决定',
+      '## 需要人补的项',
+      '## 预计首次 check',
+      '## 生成物与格式检查',
+      '## 运行环境提示',
+    ].map((heading) => report.indexOf(heading));
+
+    assert.ok(order.every((position) => position >= 0));
+    assert.deepEqual([...order].sort((left, right) => left - right), order);
+  });
+
+  test('风格无法判定时给样本量而不是结论', () => {
+    const report = renderReport({
+      detection: fakeDetection(),
+      options: { mode: 'audit', tools: 'web' },
+      plan: { conflicts: [], ready: [], write: [] },
+      predict: { style: { semi: true, withSemi: 30, total: 40, decided: false } },
+    });
+    assert.match(report, /无法判定（样本 40 行/u);
+  });
 });
 
 describe('parseArgs', () => {
@@ -293,7 +360,7 @@ describe('runCli', () => {
     const target = tempDir();
     writeFileSync(join(target, 'package.json'), '{"name":"x"}');
     const { io, stdout } = ioFor(target);
-    const code = await runCli(['--target', target, '--audit', '--with', 'docs', '--tools', 'web'], io);
+    const code = await runCli(['--target', target, '--audit', '--patch-package-json', '--with', 'docs', '--tools', 'web'], io);
     assert.equal(code, 0);
     assert.equal(existsSync(join(target, 'AGENTS.md')), false);
     assert.match(stdout.text(), /## 已就绪/u);
@@ -303,7 +370,7 @@ describe('runCli', () => {
     const target = tempDir();
     writeFileSync(join(target, 'package.json'), '{"name":"x"}');
     const { io } = ioFor(target);
-    const code = await runCli(['--target', target, '--apply', '--with', 'docs', '--tools', 'web'], io);
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json', '--with', 'docs', '--tools', 'web'], io);
     assert.equal(code, 0);
     assert.equal(existsSync(join(target, 'AGENTS.md')), true);
     assert.equal(existsSync(join(target, 'guardrails-report.md')), true);
@@ -313,11 +380,11 @@ describe('runCli', () => {
     const target = tempDir();
     writeFileSync(join(target, 'package.json'), '{"name":"x"}');
     const first = ioFor(target);
-    await runCli(['--target', target, '--apply', '--with', 'docs', '--tools', 'web'], first.io);
+    await runCli(['--target', target, '--apply', '--patch-package-json', '--with', 'docs', '--tools', 'web'], first.io);
     const agents = join(target, 'AGENTS.md');
     const before = statSync(agents).mtimeMs;
     const second = ioFor(target);
-    const code = await runCli(['--target', target, '--apply', '--with', 'docs', '--tools', 'web'], second.io);
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json', '--with', 'docs', '--tools', 'web'], second.io);
     assert.equal(code, 0);
     assert.equal(statSync(agents).mtimeMs, before);
   });
@@ -327,13 +394,13 @@ describe('runCli', () => {
     writeFileSync(join(target, 'package.json'), '{"name":"x"}');
     writeFileSync(join(target, 'AGENTS.md'), 'custom\n');
     const first = ioFor(target);
-    const code = await runCli(['--target', target, '--apply', '--with', 'docs', '--tools', 'web'], first.io);
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json', '--with', 'docs', '--tools', 'web'], first.io);
     assert.equal(code, 1);
     assert.equal(readFileSync(join(target, 'AGENTS.md'), 'utf8'), 'custom\n');
 
     const second = ioFor(target);
     const forced = await runCli(
-      ['--target', target, '--apply', '--force', '--with', 'docs', '--tools', 'web'],
+      ['--target', target, '--apply', '--force', '--patch-package-json', '--with', 'docs', '--tools', 'web'],
       second.io,
     );
     assert.equal(forced, 0);
@@ -423,7 +490,7 @@ describe('runCli', () => {
     writeFileSync(join(target, 'package.json'), '{"name":"x"}');
     const { io } = ioFor(target);
     const code = await runCli(
-      ['--target', target, '--apply', '--with', 'docs,pr-gate,smoke,fuzz', '--tools', 'web'],
+      ['--target', target, '--apply', '--patch-package-json', '--with', 'docs,pr-gate,smoke,fuzz', '--tools', 'web'],
       io,
     );
     assert.equal(code, 0);
@@ -435,6 +502,471 @@ describe('runCli', () => {
       assert.doesNotMatch(readFileSync(path, 'utf8'), /\{\{[A-Z_]+\}\}/u, `${path} 仍有占位符`);
     }
     assert.match(readFileSync(join(target, 'AGENTS.md'), 'utf8'), /npm run check/u);
+  });
+});
+
+describe('风格探测接线', () => {
+  function noSemiProject() {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{"name":"x","scripts":{"build":"vite build"}}');
+    mkdirSync(join(target, 'src'), { recursive: true });
+    const lines = Array.from({ length: 80 }, (_, index) => `const v${index} = ${index}`).join('\n');
+    writeFileSync(join(target, 'src', 'main.ts'), lines);
+    return target;
+  }
+
+  test('apply 时按探测结果写入 semi:false', async () => {
+    const target = noSemiProject();
+    const { io } = ioFor(target);
+
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(code, 0);
+    const config = JSON.parse(readFileSync(join(target, '.prettierrc.json'), 'utf8'));
+    assert.equal(config.semi, false);
+  });
+
+  test('报告给出风格证据', async () => {
+    const target = noSemiProject();
+    const { io, stdout } = ioFor(target);
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.match(stdout.text(), /风格：semi:false（0\/80 行带分号）/u);
+  });
+
+  test('audit 不写 prettierrc', async () => {
+    const target = noSemiProject();
+    const { io } = ioFor(target);
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.equal(existsSync(join(target, '.prettierrc.json')), false);
+  });
+
+  test('样本不足时不改写 prettierrc', async () => {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{"name":"x"}');
+    mkdirSync(join(target, 'src'), { recursive: true });
+    writeFileSync(join(target, 'src', 'a.ts'), 'export const a = 1;\n');
+    const { io } = ioFor(target);
+
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(code, 0);
+    const config = JSON.parse(readFileSync(join(target, '.prettierrc.json'), 'utf8'));
+    assert.equal(config.semi, true);
+  });
+
+  test('预判行随 apply 报告输出', async () => {
+    const target = noSemiProject();
+    writeFileSync(join(target, 'src', 'notes.ts'), '// 一条普通注释\nexport const a = 1;\n');
+    const { io, stdout } = ioFor(target);
+
+    await runCli(['--target', target, '--apply'], io);
+
+    const report = readFileSync(join(target, 'guardrails-report.md'), 'utf8');
+    assert.match(report, /## 生成物与格式检查/u);
+    assert.match(report, /build: vite build/u);
+  });
+});
+
+describe('注释预判接线', () => {
+  function project(files) {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{"name":"x"}');
+    mkdirSync(join(target, 'src'), { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(target, 'src', name), content);
+    }
+    return target;
+  }
+
+  test('字符串、模板、正则里的注释样式预判为 0', async () => {
+    const target = project({
+      'a.ts': ["const u = 'http://a'", 'const t = `/* not a comment */`', 'const re = /https?:\\/\\//', 'export const all = [u, t, re]'].join('\n'),
+    });
+    const { io, stdout } = ioFor(target);
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.match(stdout.text(), /source-comments：0 条/u);
+    assert.match(stdout.text(), /CSS 注释：0 条/u);
+  });
+
+  test('eslint 指令与 reference 不算，普通注释照算', async () => {
+    const target = project({
+      'a.ts': [
+        '// eslint-disable-next-line',
+        '/// <reference types="vite/client" />',
+        '// 真注释一',
+        'export const a = 1;',
+        '// 真注释二',
+        'export const b = a;',
+      ].join('\n'),
+    });
+    const { io, stdout } = ioFor(target);
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.match(stdout.text(), /source-comments：2 条/u);
+  });
+
+  test('.vue 与 .mjs 不进预判，.vue 单列文件数', async () => {
+    const target = project({
+      'ACard.vue': ['<script setup lang="ts">', '// vue 注释一', '// vue 注释二', 'const a = 1', '</script>'].join('\n'),
+      'legacy.mjs': '// mjs 注释一\n// mjs 注释二\nexport const a = 1;\n',
+    });
+    const { io, stdout } = ioFor(target);
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.match(stdout.text(), /source-comments：0 条/u);
+    assert.match(stdout.text(), /\.vue 未覆盖 1 个文件（本期不检查、不计入预判）|\.vue 未覆盖 1 个文件/u);
+  });
+});
+
+describe('框架感知 typecheck', () => {
+  function tsProject(pkg = {}, extraFiles = {}) {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), JSON.stringify({ name: 'x', ...pkg }, null, 2));
+    writeFileSync(join(target, 'tsconfig.json'), '{}');
+    for (const [name, content] of Object.entries(extraFiles)) {
+      const path = join(target, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content);
+    }
+    return target;
+  }
+
+  function detectWith(overrides) {
+    return { detect: () => fakeDetection({ profile: 'ts', ...overrides }) };
+  }
+
+  test('vue 项目补 vue-tsc 脚本与依赖', async () => {
+    const target = tsProject({ devDependencies: { vue: '^3.5.0' } });
+    const { io, stdout } = ioFor(target, detectWith({ hasVue: true }));
+
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8')).scripts.typecheck, 'vue-tsc --noEmit');
+    assert.match(readFileSync(join(target, 'guardrails-report.md'), 'utf8'), /vue-tsc/u);
+  });
+
+  test('svelte 项目补 svelte-check 脚本与依赖', async () => {
+    const target = tsProject({ devDependencies: { svelte: '^5.0.0' } });
+    const { io, stdout } = ioFor(target, detectWith({ hasSvelte: true }));
+
+    await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8')).scripts.typecheck, 'svelte-check');
+    assert.match(readFileSync(join(target, 'guardrails-report.md'), 'utf8'), /svelte-check/u);
+  });
+
+  test('纯 ts 项目仍是 tsc，且清单不带 vue-tsc', async () => {
+    const target = tsProject({});
+    const { io, stdout } = ioFor(target, detectWith({}));
+
+    await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8')).scripts.typecheck, 'tsc --noEmit');
+    assert.doesNotMatch(readFileSync(join(target, 'guardrails-report.md'), 'utf8'), /vue-tsc/u);
+  });
+
+  test('已有 typecheck 脚本保持原样', async () => {
+    const target = tsProject({ scripts: { typecheck: 'custom' }, devDependencies: { vue: '^3.5.0' } });
+    const { io } = ioFor(target, detectWith({ hasVue: true }));
+
+    await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8')).scripts.typecheck, 'custom');
+  });
+
+  test('vue 项目报告 .vue 未覆盖文件数', async () => {
+    const target = tsProject(
+      { devDependencies: { vue: '^3.5.0' } },
+      {
+        'src/ACard.vue': '<template><div /></template>\n',
+        'src/BCard.vue': '<template><div /></template>\n',
+      },
+    );
+    const { io, stdout } = ioFor(target, detectWith({ hasVue: true }));
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.match(stdout.text(), /\.vue 未覆盖 2 个文件/u);
+  });
+});
+
+describe('lint-staged 配置落点', () => {
+  function nodeTsProject(pkg = {}) {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), JSON.stringify({ name: 'x', ...pkg }, null, 2));
+    writeFileSync(join(target, 'tsconfig.json'), '{}');
+    return target;
+  }
+
+  test('detectLintStaged 覆盖 19 项搜索顺序', () => {
+    const forms = [
+      'package.yaml',
+      'package.yml',
+      '.lintstagedrc',
+      '.lintstagedrc.json',
+      '.lintstagedrc.yaml',
+      '.lintstagedrc.yml',
+      '.lintstagedrc.js',
+      '.lintstagedrc.cjs',
+      '.lintstagedrc.mjs',
+      '.lintstagedrc.mts',
+      '.lintstagedrc.cts',
+      '.lintstagedrc.ts',
+      'lint-staged.config.js',
+      'lint-staged.config.mjs',
+      'lint-staged.config.mts',
+      'lint-staged.config.ts',
+      'lint-staged.config.cjs',
+      'lint-staged.config.cts',
+    ];
+
+    for (const form of forms) {
+      const target = tempDir();
+      const body = form.startsWith('package.y') ? 'lint-staged:\n  "*.ts": prettier\n' : 'export default {};\n';
+      writeFileSync(join(target, form), body);
+      assert.deepEqual(detectLintStaged(target), { form, path: form }, form);
+    }
+
+    const keyed = tempDir();
+    writeFileSync(join(keyed, 'package.json'), JSON.stringify({ 'lint-staged': { '*.ts': 'prettier --write' } }));
+    assert.deepEqual(detectLintStaged(keyed), { form: 'package.json#lint-staged', path: 'package.json' });
+    assert.equal(detectLintStaged(tempDir()), null);
+  });
+
+  test('package.yaml 里没有 lint-staged 键不算配置', () => {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.yaml'), 'name: x\nscripts:\n  test: vitest\n');
+    assert.equal(detectLintStaged(target), null);
+  });
+
+  test('package.json 键优先于独立配置文件', () => {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), JSON.stringify({ 'lint-staged': {} }));
+    writeFileSync(join(target, '.lintstagedrc.json'), '{}');
+    assert.equal(detectLintStaged(target).form, 'package.json#lint-staged');
+  });
+
+  test('--patch-package-json 写入 lint-staged 键并留备份', async () => {
+    const target = nodeTsProject({});
+    const { io } = ioFor(target, { detect: () => fakeDetection({ profile: 'ts' }) });
+
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(code, 0);
+    const pkg = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+    assert.deepEqual(pkg['lint-staged']['*.{ts,tsx,js,mjs,cjs}'], ['eslint --fix --no-warn-ignored', 'prettier --write']);
+    assert.equal(existsSync(join(target, 'package.json.bak')), true);
+    assert.equal(existsSync(join(target, '.husky', 'pre-commit')), true);
+  });
+
+  test('已有 package.json#lint-staged → 冲突且不覆盖', async () => {
+    const original = { '*.ts': 'custom' };
+    const target = nodeTsProject({ 'lint-staged': original });
+    const { io, stdout } = ioFor(target, { detect: () => fakeDetection({ profile: 'ts' }) });
+
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(code, 1);
+    assert.deepEqual(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))['lint-staged'], original);
+    assert.match(readFileSync(join(target, 'guardrails-report.md'), 'utf8'), /package\.json：已有 lint-staged 配置形态/u);
+  });
+
+  test('已有 .lintstagedrc.json → 冲突且不写键', async () => {
+    const target = nodeTsProject({});
+    writeFileSync(join(target, '.lintstagedrc.json'), '{}\n');
+    const { io } = ioFor(target, { detect: () => fakeDetection({ profile: 'ts' }) });
+
+    const code = await runCli(['--target', target, '--apply', '--patch-package-json'], io);
+
+    assert.equal(code, 1);
+    assert.equal(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))['lint-staged'], undefined);
+  });
+
+  test('无既有配置且未加 --patch-package-json → 冲突且不写钩子', async () => {
+    const target = nodeTsProject({});
+    const { io, stdout } = ioFor(target, { detect: () => fakeDetection({ profile: 'ts' }) });
+
+    const code = await runCli(['--target', target, '--apply'], io);
+
+    assert.equal(code, 1);
+    assert.equal(existsSync(join(target, '.husky', 'pre-commit')), false);
+    assert.match(readFileSync(join(target, 'guardrails-report.md'), 'utf8'), /pre-commit 会调到空配置/u);
+  });
+
+  test('--scaffold 直出不判冲突，键随模板自带', async () => {
+    const target = tempDir();
+    const { io, stdout } = ioFor(target, {
+      detect: () => fakeDetection({ isEmpty: true, isNode: false, profile: 'js', stack: 'empty', stackEvidence: null }),
+    });
+
+    const code = await runCli(['--target', target, '--scaffold', 'node-ts', '--apply'], io);
+
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))['lint-staged'] !== undefined, true);
+    assert.match(readFileSync(join(target, 'guardrails-report.md'), 'utf8'), /lint-staged 配置：随骨架 package\.json 自带（已就绪）/u);
+    assert.doesNotMatch(stdout.text(), /缺少 lint-staged 配置/u);
+  });
+});
+
+describe('技能链接自检', () => {
+  function projectWithLinks(names) {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{"name":"x"}');
+    if (names !== null) {
+      const root = join(target, '.agents', 'skills');
+      mkdirSync(root, { recursive: true });
+      for (const name of names) {
+        mkdirSync(join(root, name), { recursive: true });
+        writeFileSync(join(root, name, 'SKILL.md'), `# ${name}\n`);
+      }
+    }
+    return target;
+  }
+
+  test('未跑 setup：报未运行 zi-setup，不因此失败', async () => {
+    const target = projectWithLinks(null);
+    const { io, stdout } = ioFor(target);
+
+    const code = await runCli(['--target', target, '--audit', '--patch-package-json'], io);
+
+    assert.equal(code, 0);
+    assert.match(stdout.text(), /未运行 zi-setup/u);
+  });
+
+  test('链接齐全：不出现自检提示', async () => {
+    const target = projectWithLinks(['zi-guardrails', 'zi-setup', 'zi-mode', 'zi-panel']);
+    const { io, stdout } = ioFor(target);
+
+    await runCli(['--target', target, '--audit', '--patch-package-json'], io);
+
+    assert.doesNotMatch(stdout.text(), /技能链接自检/u);
+  });
+
+  test('缺一个链接：报技能名', async () => {
+    const target = projectWithLinks(['zi-guardrails', 'zi-setup', 'zi-mode']);
+    const { io, stdout } = ioFor(target);
+
+    const code = await runCli(['--target', target, '--audit', '--patch-package-json'], io);
+
+    assert.equal(code, 0);
+    assert.match(stdout.text(), /技能缺失：zi-panel/u);
+  });
+
+  test('AGENTS.md 链接指向 .agents/skills/', async () => {
+    const target = projectWithLinks(null);
+    const { io } = ioFor(target);
+
+    await runCli(['--target', target, '--apply', '--patch-package-json', '--with', 'docs', '--tools', 'web'], io);
+
+    const doc = readFileSync(join(target, 'AGENTS.md'), 'utf8');
+    assert.match(doc, /\(\.agents\/skills\/zi-mode\/SKILL\.md\)/u);
+    assert.doesNotMatch(doc, /\]\(skills\/zi-/u);
+  });
+});
+
+describe('远端三态', () => {
+  function nodeProject() {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{"name":"x"}');
+    return target;
+  }
+
+  test('无 remote → 报未关联远端，不误报 gh 未登录', async () => {
+    const target = nodeProject();
+    const { io, stdout } = ioFor(target, {
+      detect: () => fakeDetection({ hasGitHub: true, hasRemote: false, remoteUrl: null }),
+      runGh: () => false,
+    });
+
+    await runCli(['--target', target, '--audit', '--with', 'pr-gate', '--tools', 'gh'], io);
+
+    assert.match(stdout.text(), /仓库未关联远端，CI 不会运行/u);
+    assert.doesNotMatch(stdout.text(), /gh 未登录/u);
+  });
+
+  test('有 remote 但 gh 未登录 → 报 gh 未登录', async () => {
+    const target = nodeProject();
+    mkdirSync(join(target, '.git'), { recursive: true });
+    writeFileSync(
+      join(target, '.git', 'config'),
+      '[remote "origin"]\n\turl = git@github.com:o/r.git\n',
+    );
+    const { io, stdout } = ioFor(target, { detect: () => detect(target, { runGh: () => false }) });
+
+    await runCli(['--target', target, '--audit', '--with', 'pr-gate', '--tools', 'gh'], io);
+
+    assert.match(stdout.text(), /gh 未登录，跳过 ruleset 审计/u);
+  });
+
+  test('gh 调用抛错 → 报首行', async () => {
+    const target = nodeProject();
+    const { io, stdout } = ioFor(target, {
+      detect: () => fakeDetection({ hasGitHub: true, hasRemote: true, remoteUrl: null, tools: 'gh' }),
+      runGh: () => {
+        throw new Error('401 Bad credentials');
+      },
+    });
+
+    await runCli(['--target', target, '--audit', '--with', 'pr-gate', '--tools', 'gh'], io);
+
+    assert.match(stdout.text(), /gh 调用失败：(.*)401 Bad credentials，跳过 ruleset 审计/u);
+  });
+
+  test('有 remote 但无 .github/ → 审计照常进入', async () => {
+    const target = nodeProject();
+    const { io, stdout } = ioFor(target, {
+      detect: () => fakeDetection({ hasGitHub: false, hasRemote: true, remoteUrl: 'git@github.com:o/r.git', tools: 'gh' }),
+      runGh: (args) => {
+        const apiPath = args[1];
+        if (apiPath === 'repos/o/r/rulesets') {
+          return { status: 0, stdout: JSON.stringify([{ id: 1, name: 'main', target: 'branch' }]) };
+        }
+        if (apiPath === 'repos/o/r/rulesets/1') {
+          return { status: 0, stdout: JSON.stringify({ rules: [] }) };
+        }
+        if (apiPath === 'repos/o/r') {
+          return { status: 0, stdout: JSON.stringify({ allow_auto_merge: true, delete_branch_on_merge: true }) };
+        }
+        return { status: 1, stdout: '', stderr: 'unexpected' };
+      },
+    });
+
+    await runCli(['--target', target, '--audit', '--with', 'pr-gate', '--tools', 'gh'], io);
+
+    assert.match(stdout.text(), /仓库规则：/u);
+    assert.doesNotMatch(stdout.text(), /跳过 ruleset 审计/u);
+  });
+  test('tsconfig 纳入 scripts 但缺选项 → 报告给出补齐提示', async () => {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{"name":"x"}');
+    writeFileSync(
+      join(target, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ['scripts/**/*.ts'] }),
+    );
+    const { io, stdout } = ioFor(target, { detect: () => fakeDetection({ profile: 'ts' }) });
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.match(stdout.text(), /allowImportingTsExtensions/u);
+  });
+
+  test('没有 tsconfig 时不提示 typecheck 选项', async () => {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{"name":"x"}');
+    const { io, stdout } = ioFor(target);
+
+    await runCli(['--target', target, '--audit'], io);
+
+    assert.doesNotMatch(stdout.text(), /allowImportingTsExtensions/u);
   });
 });
 

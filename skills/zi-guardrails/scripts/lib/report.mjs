@@ -20,7 +20,48 @@ function toolsManual(tools) {
   return [];
 }
 
-export function renderReport({ detection, plan, options = {}, manual = [], notes = [] }) {
+function predictLines(predict) {
+  if (predict === null || predict === undefined) {
+    return { head: [], build: [], env: [] };
+  }
+
+  const head = [];
+  if (typeof predict.sourceComments === 'number') {
+    head.push(`source-comments：${predict.sourceComments} 条（域 src/**/*.{js,jsx,ts,tsx}）`);
+  }
+  if (typeof predict.cssComments === 'number') {
+    head.push(`CSS 注释：${predict.cssComments} 条（域 src/**/*.css）`);
+  }
+  const uncovered = predict.uncoveredFiles ?? [];
+  for (const item of uncovered) {
+    if (item.count > 0) {
+      head.push(`${item.ext} 未覆盖 ${item.count} 个文件（本期不检查、不计入预判）`);
+    }
+  }
+  const style = predict.style;
+  if (style !== undefined) {
+    head.push(
+      style.decided
+        ? `风格：semi:${style.semi}（${style.withSemi}/${style.total} 行带分号）`
+        : `风格：无法判定（样本 ${style.total} 行，保持默认 semi:true）`,
+    );
+  }
+
+  const build = [];
+  const scripts = predict.buildScripts ?? [];
+  if (scripts.length > 0) {
+    build.push('以下脚本可能写出仓库内文件；若如此，请把产物路径加进 .prettierignore：');
+    for (const script of scripts) {
+      build.push(`  ${script}`);
+    }
+  }
+
+  const env = [...(predict.envNotes ?? [])];
+
+  return { head, build, env };
+}
+
+export function renderReport({ detection, plan, options = {}, manual = [], notes = [], predict = null }) {
   const mode = options.mode ?? 'audit';
   const tools = options.tools ?? detection.tools;
   const lines = [
@@ -39,13 +80,26 @@ export function renderReport({ detection, plan, options = {}, manual = [], notes
     '',
   );
 
-  const conflicts = plan.conflicts.map(
-    ({ asset }) => `${asset.path}：已有文件内容不同，默认不覆盖；人工合并或显式加 --force`,
+  const conflicts = plan.conflicts.map(({ asset, reason }) =>
+    typeof reason === 'string' && reason !== 'differs'
+      ? `${asset.path}：${reason}`
+      : `${asset.path}：已有文件内容不同，默认不覆盖；人工合并或显式加 --force`,
   );
   lines.push(HEADINGS[2], '', ...bullets(conflicts), '');
 
   const items = [...manual, ...notes, ...toolsManual(tools)];
   lines.push(HEADINGS[3], '', ...bullets([...new Set(items)]), '');
+
+  const optional = predictLines(predict);
+  if (optional.head.length > 0) {
+    lines.push('## 预计首次 check', '', ...bullets(optional.head, '- 无'), '');
+  }
+  if (optional.build.length > 0) {
+    lines.push('## 生成物与格式检查', '', ...optional.build.map((item) => `- ${item}`), '');
+  }
+  if (optional.env.length > 0) {
+    lines.push('## 运行环境提示', '', ...bullets(optional.env, '- 无'), '');
+  }
 
   return lines.join('\n');
 }

@@ -11,7 +11,8 @@ description: 非平凡任务的入口路由。先认当前 harness 与绑定，�
 
 - 先认当前 harness，读 `.agents/bindings/<harness>.md`。
 - 绑定缺失、字段缺失或超过 30 天：先跑 zi-setup 刷新，或按中性步骤内联执行，不要停在原地。
-- `capability-source` 为 assumed 或 probed 时，能力值仍按假设对待。第一次依赖某项能力（选模型、派子代理、调度、命令行）前做一次真实调用验证；失败立即降级到下一档，并提示重跑 zi-setup 刷新绑定。
+- `capability-source` 为 `user` 或 `binding` 时，能力值来自显式声明（本次指定或已落盘的绑定），首次依赖前不必强制真实调用验证，但仍受 `detected-at` 30 天过期约束。为 `assumed` 或 `probed` 时按假设对待：第一次依赖某项能力（选模型、派子代理、调度、命令行）前做一次真实调用验证；失败立即降级到下一档，并提示重跑 zi-setup 刷新绑定。
+- `last-used-at` 只作观测，不参与有效期判定；过期只看 `detected-at`。`unknown` 时 zi-setup 以退出码 2 结束，不要把它当成安装成功。
 
 ## 2. 不可协商
 

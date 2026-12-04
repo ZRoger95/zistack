@@ -23,23 +23,28 @@ node scripts/setup.mjs --target <项目目录>
 - 去掉 `--audit` 才写绑定并安装。
 - `--skills a,b` 只装指定技能。
 - 自动识别不准时用 `--harness <名称>` 或环境变量 `ZISTACK_HARNESS` 显式指定；优先级高于自动探测，取值限已支持的工具名与 `unknown`。
+- 解析顺序：显式指定 → 唯一有效绑定 → 环境信号 → `unknown`；只有唯一且未过期的绑定会生效，多份并存时跳过绑定层并在 stderr 列出候选。
 - 换了 harness 或工具名对不上时重跑本脚本刷新绑定；不要手改绑定文件。
 
 ## 探测信号
+
+绑定层优先于环境信号：项目里已有唯一且未过期的绑定文件时，直接按绑定运行，不再看下面的信号；多份有效绑定并存时不猜，跳过绑定层并按信号判定。
 
 - 可用工具名：`ZISTACK_TOOLS` 以逗号分隔给出工具名，包含 harness 名称的标记优先。
 - 配置目录：`.cursor/`、`.claude/`、`.qoder/`、`.trae/`。
 - 环境标记：按环境变量名前缀做的启发式识别，只提高命中率，不代表官方约定。
 
-三者都无法判定时记为 `unknown`，不抛异常；报告会提示用 `--harness` 指定当前工具。此时按中性方式运行，调度使用本地脚本档，且不写绑定文件——没有真实 harness 时落一份 `unknown.md` 只是占位噪音，读它的下游技能也拿不到有效能力值。用 `--harness` 显式指定后重跑才写。
+三者都无法判定时记为 `unknown`，不抛异常，**退出码 2**，stderr 输出一行可直接复制的修复命令：`node scripts/setup.mjs --target <目录> --harness <名称>`。技能照常链接，但调用方不会被退出码 0 骗过去。此时不写 `unknown.md` 占位文件——没有真实 harness 时它只是噪音，读它的下游技能也拿不到有效能力值。
 
 ## 绑定文件
 
-字段固定：`harness`、`detected-at`、`subagent-tool`、`can-select-model`、`headless-clis`、`scheduler`、`capability-source`、`skills-path`。
+字段：`harness`、`detected-at`、`last-used-at`、`origin-source`、`subagent-tool`、`can-select-model`、`headless-clis`、`scheduler`、`capability-source`、`skills-path`。
 
-`capability-source` 区分能力值的来源：`assumed` 为假设默认表，`probed` 为环境探测，`user` 为显式指定。默认表只是保守假设，可被真实探测或用户刷新覆盖。
+`capability-source` 区分能力值的来源：`assumed` 为假设默认表，`probed` 为环境探测，`user` 为显式指定，`binding` 为本次复用了项目内既有绑定。`origin-source` 记录建绑定那一刻的来源（`user` / `probed` / `assumed`），写入后不再变，用于追溯"某次启发式判断被固化"的情况；缺字段时按 `user` 读。
 
-读取时若字段缺失或 `detected-at` 超过 30 天，视为过期，返回空并提示重探，不静默沿用旧值。依赖绑定的下游技能应先检查 `capability-source` 与 `detected-at`：过期或仍是 `assumed` 时提示重探，再按能力降级执行。
+`detected-at` 是探测时间，任何复用都不刷新；命中绑定层时只更新 `last-used-at`，且只在非 `--audit` 时写。`last-used-at` 只作观测，**不参与有效期判定**——否则用一次就续一次，过期约束会被架空。
+
+读取时若字段缺失或 `detected-at` 超过 30 天，视为过期，返回空并提示重探，不静默沿用旧值。依赖绑定的下游技能应先检查 `capability-source` 与 `detected-at`：`user` 与 `binding` 同档（都来自显式声明或已落盘的显式声明），首次依赖某项能力前不必强制真实调用验证，但仍受 30 天过期约束；`assumed`、`probed` 按假设对待，先验证再依赖。
 
 ## 链接与回退
 

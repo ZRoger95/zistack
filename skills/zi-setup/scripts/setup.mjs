@@ -2,7 +2,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { bindingPath, writeBinding } from './lib/binding.mjs';
+import { bindingPath, readBindings, touchBinding, writeBinding } from './lib/binding.mjs';
 import { collectEnv, detectHarness, HARNESS_NAMES, hasSignals } from './lib/detect-harness.mjs';
 import { installSkills } from './lib/install.mjs';
 
@@ -69,13 +69,17 @@ function parseSetupArgs(argv) {
 }
 
 function describe(info) {
+  const sourceText =
+    info.capabilitySource === 'binding'
+      ? `binding（源自 ${info.originSource ?? 'user'}）`
+      : info.capabilitySource;
   return [
     `- harness：${info.name}`,
     `- 子代理工具：${info.subagentTool ?? '无'}`,
     `- 可选择模型：${info.canSelectModel ? '是' : '否'}`,
     `- headless CLI：${info.headlessClis.length === 0 ? '无' : info.headlessClis.join(', ')}`,
     `- 调度档位：${info.scheduler}`,
-    `- 能力来源：${info.capabilitySource}（assumed 为假设默认值，probed 为环境探测，user 为显式指定）`,
+    `- 能力来源：${sourceText}（assumed 为假设默认值，probed 为环境探测，user 为显式指定，binding 为项目内既有绑定）`,
     '- 技能安装路径：.agents/skills/',
   ].join('\n');
 }
@@ -92,9 +96,9 @@ export async function runSetup(argv, io = {}) {
   }
 
   const options = parsed.options;
-  const override = options.harness ?? process.env.ZISTACK_HARNESS ?? null;
-  if (override !== null && !HARNESS_NAMES.includes(override)) {
-    stderr.write(`--harness 只接受：${HARNESS_NAMES.join(' | ')}，收到：${override}\n`);
+  const explicit = options.harness ?? process.env.ZISTACK_HARNESS ?? null;
+  if (explicit !== null && !HARNESS_NAMES.includes(explicit)) {
+    stderr.write(`--harness 只接受：${HARNESS_NAMES.join(' | ')}，收到：${explicit}\n`);
     return 2;
   }
 
@@ -110,11 +114,31 @@ export async function runSetup(argv, io = {}) {
     return 2;
   }
 
-  const env = io.env ?? (override === null ? collectEnv(target) : { markers: [override] });
-  const detected = (io.detectHarness ?? detectHarness)(env);
-  const capabilitySource =
-    override !== null ? 'user' : detected.name === 'unknown' ? 'assumed' : hasSignals(env) ? 'probed' : 'assumed';
-  const info = { ...detected, capabilitySource };
+  const bindings = readBindings(target);
+  const uniqueBinding = explicit === null && bindings.length === 1 ? bindings[0] : null;
+
+  let info;
+  if (explicit !== null) {
+    const env = { markers: [explicit] };
+    const detected = (io.detectHarness ?? detectHarness)(env);
+    info = { ...detected, capabilitySource: 'user', originSource: 'user' };
+  } else if (uniqueBinding !== null) {
+    info = {
+      canSelectModel: uniqueBinding.canSelectModel,
+      capabilitySource: 'binding',
+      headlessClis: uniqueBinding.headlessClis,
+      name: uniqueBinding.harness,
+      originSource: uniqueBinding.originSource,
+      scheduler: uniqueBinding.scheduler,
+      subagentTool: uniqueBinding.subagentTool,
+    };
+  } else {
+    const env = io.env ?? collectEnv(target);
+    const detected = (io.detectHarness ?? detectHarness)(env);
+    const capabilitySource = detected.name === 'unknown' ? 'assumed' : hasSignals(env) ? 'probed' : 'assumed';
+    info = { ...detected, capabilitySource, originSource: capabilitySource };
+  }
+
   const skills = (options.skills ?? DEFAULT_SKILLS).filter((name) => existsSync(join(repoRoot, 'skills', name)));
   const missing = (options.skills ?? DEFAULT_SKILLS).filter((name) => !skills.includes(name));
 
@@ -123,6 +147,15 @@ export async function runSetup(argv, io = {}) {
   const isUnknown = info.name === 'unknown';
   if (isUnknown) {
     lines.push(`未识别当前工具：可用 --harness 指定（${HARNESS_NAMES.join(' | ')}）后重跑刷新绑定。`, '');
+  }
+
+  if (bindings.length > 1 && explicit === null) {
+    stderr.write(`发现多份有效绑定，已跳过绑定层：${bindings.map((item) => item.harness).join(', ')}\n`);
+    stderr.write(`用 --harness 明确指定后再重跑：node skills/zi-setup/scripts/setup.mjs --target ${target} --harness ${HARNESS_NAMES[0]}\n`);
+  } else if (isUnknown) {
+    stderr.write(
+      `未识别 harness。重跑：node skills/zi-setup/scripts/setup.mjs --target ${target} --harness ${HARNESS_NAMES[0]}\n`,
+    );
   }
 
   if (options.audit) {
@@ -136,6 +169,9 @@ export async function runSetup(argv, io = {}) {
       lines.push('注：未识别 harness 时不写绑定文件，只链接技能。', '');
     }
     stdout.write(`${lines.join('\n')}\n`);
+    if (isUnknown) {
+      return 2;
+    }
     return missing.length > 0 ? 1 : 0;
   }
 
@@ -144,7 +180,10 @@ export async function runSetup(argv, io = {}) {
   if (removedStale) {
     rmSync(staleBinding, { force: true });
   }
-  if (!isUnknown) {
+  if (uniqueBinding !== null) {
+    touchBinding(uniqueBinding.path);
+    lines.push('绑定层：命中既有绑定，本次只更新 last-used-at（detected-at 不动）', '');
+  } else if (!isUnknown) {
     writeBinding(target, info);
   }
   const result = (io.install ?? installSkills)(repoRoot, target, skills, {
@@ -179,6 +218,9 @@ export async function runSetup(argv, io = {}) {
   }
 
   stdout.write(`${lines.join('\n')}\n`);
+  if (isUnknown) {
+    return 2;
+  }
   return result.failed.length > 0 || missing.length > 0 ? 1 : 0;
 }
 
