@@ -85,7 +85,8 @@ function asRepoInfo(text: string): RepoInfo | null {
   }
   const branchRef = parsed.defaultBranchRef;
   return {
-    defaultBranch: isRecord(branchRef) && readString(branchRef, 'name') !== '' ? readString(branchRef, 'name') : 'master',
+    defaultBranch:
+      isRecord(branchRef) && readString(branchRef, 'name') !== '' ? readString(branchRef, 'name') : 'master',
     nameWithOwner: readString(parsed, 'nameWithOwner'),
   };
 }
@@ -94,11 +95,7 @@ function mergedLine(prNumber: number, oid: string): string {
   return oid === '' ? `已合并 PR #${prNumber}` : `已合并 PR #${prNumber}：${oid}`;
 }
 
-function checkAutoMerge(
-  info: RepoInfo,
-  gh: GhRunner,
-  log: (line: string) => void,
-): boolean {
+function checkAutoMerge(info: RepoInfo, gh: GhRunner, log: (line: string) => void): boolean {
   if (info.nameWithOwner === '') {
     return true;
   }

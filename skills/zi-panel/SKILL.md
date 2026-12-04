@@ -38,7 +38,8 @@ description: 用同一份 brief 并行派多个评审或多个候选产物，按
 
 - 绑定位置与字段以 zi-setup 写出的 `.agents/bindings/<harness>.md` 为准。
 - 绑定缺失、超过 30 天或字段缺失，视为无绑定：先提示重跑 zi-setup，同时按档③继续，不阻塞任务。
-- `capability-source` 是 assumed 或 probed 时，能力值仍按假设对待。第一次依赖某项能力前做一次真实调用验证；失败立即降级到下一档，并在回复里说明降级原因。
+- `capability-source` 是 `user` 或 `binding` 时，能力值来自显式声明（本次指定或已落盘的绑定），首次依赖前不必强制真实调用验证，但仍受 `detected-at` 30 天过期约束；是 `assumed` 或 `probed` 时按假设对待，第一次依赖某项能力前做一次真实调用验证，失败立即降级到下一档，并在回复里说明降级原因。
+- `last-used-at` 只作观测，不参与有效期；绑定是否过期只看 `detected-at`。
 
 ## 纪律
 

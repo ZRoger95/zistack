@@ -7,14 +7,16 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --test skills/zi-guardrails/scripts/init.nodetest.mjs skills/zi-guardrails/scripts/ruleset-audit.nodetest.mjs skills/zi-setup/scripts/setup.nodetest.mjs skills/zi-mode/scripts/check-refs.nodetest.mjs skills/zi-panel/scripts/panel.nodetest.mjs",
+    "test": "node --test skills/zi-guardrails/scripts/lib/comment-scan.nodetest.mjs skills/zi-guardrails/scripts/lib/style-probe.nodetest.mjs skills/zi-guardrails/scripts/init.nodetest.mjs skills/zi-guardrails/scripts/ruleset-audit.nodetest.mjs skills/zi-guardrails/scripts/eslint-config.nodetest.mjs skills/zi-setup/scripts/setup.nodetest.mjs skills/zi-mode/scripts/check-refs.nodetest.mjs skills/zi-panel/scripts/panel.nodetest.mjs",
     "test:checks": "node --test --experimental-strip-types skills/zi-guardrails/assets/checks/tests/docBudget.nodetest.ts skills/zi-guardrails/assets/checks/tests/prBody.nodetest.ts skills/zi-guardrails/assets/checks/tests/cssComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/noSourceComments.nodetest.ts skills/zi-guardrails/assets/checks/tests/prMerge.nodetest.ts skills/zi-guardrails/assets/checks/tests/fuzz.nodetest.ts",
-    "check:refs": "node skills/zi-mode/scripts/check-refs.mjs --root ."
+    "check:refs": "node skills/zi-mode/scripts/check-refs.mjs --root .",
+    "check:templates": "eslint skills/zi-guardrails/assets --max-warnings=0"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
     "eslint": "^10.16.0",
     "eslint-parser-oxc": "^0.1.1",
     "globals": "^17.15.0",

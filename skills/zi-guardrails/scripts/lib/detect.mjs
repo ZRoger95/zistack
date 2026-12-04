@@ -70,10 +70,21 @@ function readPnpm(root) {
 }
 
 function readGitHub(root) {
-  if (existsSync(join(root, '.github'))) {
-    return true;
+  return existsSync(join(root, '.github'));
+}
+
+function readRemoteUrl(root) {
+  try {
+    const result = spawnSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { encoding: 'utf8', shell: false });
+    if (result.status === 0 && typeof result.stdout === 'string' && result.stdout.trim() !== '') {
+      return result.stdout.trim();
+    }
+  } catch {
+    // git 不可用时退回读 .git/config
   }
-  return readText(join(root, '.git', 'config')).includes('github.com');
+  const config = readText(join(root, '.git', 'config'));
+  const match = /\[remote "origin"\][^[]*?url\s*=\s*(\S+)/u.exec(config);
+  return match === null ? null : match[1];
 }
 
 function readIsEmpty(root) {
@@ -103,6 +114,7 @@ export function detect(root, deps = {}) {
   };
   const hasTsconfig = existsSync(join(root, 'tsconfig.json'));
   const branch = readBranch(root);
+  const remoteUrl = readRemoteUrl(root);
   const isEmpty = readIsEmpty(root);
   const { stack, stackEvidence } = isEmpty ? { stack: 'empty', stackEvidence: null } : detectStack(root);
 
@@ -113,10 +125,14 @@ export function detect(root, deps = {}) {
     stack,
     stackEvidence,
     hasReact: Object.hasOwn(merged, 'react'),
+    hasSvelte: Object.hasOwn(merged, 'svelte'),
+    hasVue: Object.hasOwn(merged, 'vue'),
     pm: readPnpm(root) ? 'pnpm' : 'npm',
     branch,
     hasGit: existsSync(join(root, '.git')),
     hasGitHub: readGitHub(root),
+    hasRemote: remoteUrl !== null,
+    remoteUrl,
     tools: runGh() ? 'gh' : 'web',
   };
 }
@@ -150,7 +166,13 @@ export function describeDetection(detection) {
     }）`,
     `- 包管理器：${detection.pm}（${detection.pm === 'pnpm' ? 'pnpm-lock.yaml 存在' : '未发现 pnpm-lock.yaml'}）`,
     `- 分支：${detection.branch ?? '未知（.git/HEAD 不可判定）'}`,
-    `- GitHub：${detection.hasGitHub ? '是（.github/ 或远端地址）' : '否'}`,
+    `- GitHub：${
+      detection.hasGitHub
+        ? '是（.github/）'
+        : detection.hasRemote === true && /github\.com/u.test(detection.remoteUrl ?? '')
+          ? '是（远端地址）'
+          : '否'
+    }`,
     `- 工具档位：${detection.tools}（${detection.tools === 'gh' ? '命令行已登录' : '未检测到可用的命令行登录态'}）`,
   ].join('\n');
 }

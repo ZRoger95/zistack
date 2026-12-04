@@ -6,10 +6,10 @@
 
 非平凡任务先读技能正文再动手：
 
-- 工程护栏（新项目初始化、给已有项目补 lint/CI/PR 门禁）：[skills/zi-guardrails/SKILL.md](skills/zi-guardrails/SKILL.md)
-- 环境绑定（探测当前 harness、写绑定、安装技能）：[skills/zi-setup/SKILL.md](skills/zi-setup/SKILL.md)
-- 工作流路由（非平凡任务先读）：[skills/zi-mode/SKILL.md](skills/zi-mode/SKILL.md)
-- 评审团与候选烘焙：[skills/zi-panel/SKILL.md](skills/zi-panel/SKILL.md)
+- 工程护栏（新项目初始化、给已有项目补 lint/CI/PR 门禁）：[.agents/skills/zi-guardrails/SKILL.md](.agents/skills/zi-guardrails/SKILL.md)
+- 环境绑定（探测当前 harness、写绑定、安装技能）：[.agents/skills/zi-setup/SKILL.md](.agents/skills/zi-setup/SKILL.md)
+- 工作流路由（非平凡任务先读）：[.agents/skills/zi-mode/SKILL.md](.agents/skills/zi-mode/SKILL.md)
+- 评审团与候选烘焙：[.agents/skills/zi-panel/SKILL.md](.agents/skills/zi-panel/SKILL.md)
 
 技能目录由安装脚本链接到 `.agents/skills/`；找不到时先运行 zi-setup。
 
@@ -23,7 +23,7 @@
 - 生成物不手改，改脚本或登记表。
 - 文档分层：本文件只放每次必读规则，受 `check:docs` 体量上限约束。
 - 不代用户提交或推送，除非任务明确要求。
-- 非平凡任务先读 skills/zi-mode/SKILL.md 并按路由表选 playbook；无子代理环境顺序内联执行同一份步骤。
+- 非平凡任务先读 .agents/skills/zi-mode/SKILL.md 并按路由表选 playbook；无子代理环境顺序内联执行同一份步骤。
 
 ## 目录
 

@@ -149,7 +149,9 @@ zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset �
 - actions 用 `checkout@v7` 与 `setup-node@v7`（两者运行时均为 node24，避开 node20 弃用告警）；`node-version: 22` 是项目运行时，与 `engines` 对齐，不随 action 升。
 - ruleset `protect-master`：目标默认分支，`pull_request`（批准数 0、`allowed_merge_methods: ["squash"]`）、`required_status_checks: check`（`strict` 关）、`deletion`、`non_fast_forward`；bypass 为空，含 owner 在内一律走 PR。仓库级只留 squash，`allow_auto_merge` 与 `delete_branch_on_merge` 打开。
 - 已知代价：`init.mjs --apply` 会把手写的 `ci.yml` 判为冲突，这是预期状态；加 `--force` 会覆盖回模板并因缺 `npm run check` 变红。
-- 边界（已定，不再重复评估）：本仓库门禁只到 CI 与 ruleset 两层，不装 lint / prettier / commitlint / husky / `check:docs`，也不把 `assets/checks/*` 复制到 `scripts/checks/`。理由：zistack 是技能库不是产品项目，`assets/` 是取自 ZiLucidRedis 的模板、不该按本仓风格改写，检查脚本以 `assets` 为唯一实现。`init.mjs --audit` 在这类仓库上仍会列出这些"待写入"，属模板视角的误报，按不适用处理。机械层的完整验收（`--apply` 后 `npm run check` 全绿）在新项目里做。
+- 边界（已定，不再重复评估）：本仓库门禁只到 CI 与 ruleset 两层，不装 lint / prettier / commitlint / husky / `check:docs`，也不把 `assets/checks/*` 复制到 `scripts/checks/`。理由：zistack 是技能库不是产品项目，`assets/` 是取自 ZiLucidRedis 的模板、不该按本仓风格改写，检查脚本以 `assets` 为唯一实现。
+- 依赖与门禁是两件事：`devDependencies` 里可以有 eslint / prettier / lint-staged 等，因为它们要为跑 `assets/` 下的检查与测试而存在；这不等于本仓库装了这些门禁。门禁仍然只有 CI 与 ruleset 两层。
+- 例外说明：根目录 `eslint.config.ts` + `npm run check:templates` 是单独的**模板自检**（校验 `assets/**` 的模板本身能过新规则），不是给本仓库代码装 lint 门禁，也不进 CI 的 `check` 链；`init.mjs --audit` 在本仓库上列出的"待写入"仍是模板视角的误报，按不适用处理。
 
 ## 7. 验收
 
@@ -201,3 +203,7 @@ zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset �
 - init.mjs 不再替用户选栈。空目录默认零写入退出，给出「先建项目」与 `--scaffold node-ts|node-js` 两条路；`--scaffold` 只在空目录生效。此前空目录直接写 `package.json` + `tsconfig.json`，等于替用户做了技术选型。
 - 准入从布尔 `isNode` 改为判栈。根目录标记文件映射 python / rust / go / java / dotnet / php / ruby；非 Node 栈零写入退出并报出命中的标记文件，audit 同样拒绝。当前实现范围仍只到 Node / TypeScript，跨栈护栏不在本期。
 - zi-setup 探测落 `unknown` 时不再写 `.agents/bindings/unknown.md`，只链接技能；历史占位文件在下次 apply 时清理。全 assumed 的绑定没有下游价值。
+
+2026-12-04，首次真实接入复盘后补边界文字（不改门禁口径）：
+
+- 6.7 的边界拆成三句：依赖可为跑 `assets/checks/tests` 而存在（`devDependencies` 里有 eslint/prettier 不算装了门禁）；门禁仍只到 CI + ruleset 两层；根目录 `eslint.config.ts` 与 `npm run check:templates` 是单独一条模板自检，不进 CI 的 `check` 链。

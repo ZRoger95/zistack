@@ -28,7 +28,7 @@ export function buildScripts(options, detection) {
     scripts['check:docs'] = 'node --experimental-strip-types scripts/checks/check-doc-budget.ts';
   }
   if (detection.profile === 'ts') {
-    scripts.typecheck = 'tsc --noEmit';
+    scripts.typecheck = detection.hasVue ? 'vue-tsc --noEmit' : detection.hasSvelte ? 'svelte-check' : 'tsc --noEmit';
   }
   if (withSet.has('smoke')) {
     scripts.smoke = 'playwright test';
@@ -57,6 +57,7 @@ export function installDependencies(options, detection) {
   const deps = [
     'eslint',
     '@eslint/js',
+    '@typescript-eslint/eslint-plugin',
     'eslint-parser-oxc',
     'globals',
     'jiti',
@@ -69,6 +70,12 @@ export function installDependencies(options, detection) {
   ];
   if (detection.profile === 'ts') {
     deps.push('typescript', '@types/node');
+    if (detection.hasVue) {
+      deps.push('vue-tsc');
+    }
+    if (detection.hasSvelte) {
+      deps.push('svelte-check');
+    }
   }
   if (options.with.includes('react') && detection.hasReact) {
     deps.push('eslint-plugin-react-hooks');
@@ -95,7 +102,9 @@ export function listAssets(options, detection) {
 
   assets.push(
     asset(
-      withSet.has('react') && detection.hasReact ? 'config/eslint.react.config.ts' : 'config/eslint.config.ts',
+      withSet.has('react') && detection.hasReact
+        ? 'config/eslint.react.config.ts.tmpl'
+        : 'config/eslint.config.ts.tmpl',
       'eslint.config.ts',
     ),
     asset('config/prettierrc.json', '.prettierrc.json'),
@@ -133,7 +142,7 @@ export function listAssets(options, detection) {
   }
 
   if (withSet.has('smoke')) {
-    assets.push(asset('smoke/smoke.spec.ts', 'e2e/smoke.spec.ts'), asset('smoke/playwright.config.ts', 'playwright.config.ts'));
+    assets.push(asset('smoke/smoke.spec.ts.tmpl', 'e2e/smoke.spec.ts'), asset('smoke/playwright.config.ts', 'playwright.config.ts'));
   }
 
   if (withSet.has('fuzz')) {
