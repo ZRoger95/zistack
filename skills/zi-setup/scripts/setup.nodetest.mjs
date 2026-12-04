@@ -254,6 +254,45 @@ describe('runSetup', () => {
     assert.equal(code, 0);
     assert.match(stdout.text(), /--harness/u);
     assert.match(stdout.text(), /能力来源：assumed/u);
+    assert.match(stdout.text(), /不写绑定文件/u);
+  });
+
+  test('unknown 安装只链接技能，不落占位绑定', async () => {
+    const repo = makeRepo(DEFAULT_SKILLS);
+    const target = tempDir();
+    const stdout = capture();
+    const code = await runSetup(['--target', target], {
+      cwd: target,
+      detectHarness: () => ({ ...CURSOR, name: 'unknown' }),
+      env: {},
+      repoRoot: repo,
+      stderr: capture(),
+      stdout,
+    });
+    assert.equal(code, 0);
+    assert.equal(existsSync(join(target, '.agents', 'bindings', 'unknown.md')), false);
+    assert.equal(existsSync(join(target, '.agents', 'skills', 'zi-guardrails', 'SKILL.md')), true);
+    assert.match(stdout.text(), /绑定文件：未写入/u);
+  });
+
+  test('unknown 安装清理历史占位绑定', async () => {
+    const repo = makeRepo(DEFAULT_SKILLS);
+    const target = tempDir();
+    const stale = join(target, '.agents', 'bindings', 'unknown.md');
+    mkdirSync(dirname(stale), { recursive: true });
+    writeFileSync(stale, '# unknown\n');
+    const stdout = capture();
+    const code = await runSetup(['--target', target], {
+      cwd: target,
+      detectHarness: () => ({ ...CURSOR, name: 'unknown' }),
+      env: {},
+      repoRoot: repo,
+      stderr: capture(),
+      stdout,
+    });
+    assert.equal(code, 0);
+    assert.equal(existsSync(stale), false);
+    assert.match(stdout.text(), /已清理历史占位绑定/u);
   });
 
   test('安装失败返回 1', async () => {
