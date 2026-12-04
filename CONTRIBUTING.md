@@ -13,7 +13,7 @@ skills/
   zi-reflect/       复盘：把会话教训路由成技能编辑
   zi-correct/       纠正：把反复犯的错误改成结构上犯不出来
   principle-*/      单原则叶子
-docs/superpowers/   本仓库自己的设计、计划与评审记录
+docs/superpowers/   本仓库自己的设计、计划与评审记录（索引见 docs/README.md）
 .github/            自身 CI 与 PR 模板
 ```
 

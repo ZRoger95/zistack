@@ -33,13 +33,13 @@
 
 路由命中：zi-mode 路由表第 1 行「只读理解代码」→ `playbooks/investigation.md`。产出为只读解释，零代码改动。
 
-实际答案要点：
+实际答案要点（2026-12-04 订正：原记录描述的是目标项目模板门禁——`scripts/checks/`、`npm run check`、`npm run build`——与 zistack 自身不符；以下按本仓库实际重写）：
 
-- 触发：`.github/workflows/ci.yml` 在 `pull_request` 的 opened / synchronize / reopened / edited 事件上跑 check 作业，同一工作流也在推送到主分支时跑。
-- 第一步：`PR_BODY` 环境变量取 PR 正文，执行 `scripts/checks/check-pr-body.ts`。缺变量退出 2；有违规退出 1 并逐条打印；通过打印「PR 正文符合模板」。
-- 校验规则在 `scripts/checks/lib/pr-body.ts`：必须有「背景 / 改动 / 验证 / 备注」四个二级标题，各一次，顺序固定，「验证」小节不能为空；代码块内的伪标题不计入。
+- 触发：`.github/workflows/ci.yml` 单 job `check`，`pull_request` 的 opened / synchronize / reopened / edited 事件与 `push: master` 均触发。
+- 第一步：`pull_request` 事件下把 PR 正文放进 `PR_BODY`，执行 `node --experimental-strip-types skills/zi-guardrails/assets/checks/check-pr-body.ts`。缺变量退出 2；有违规退出 1 并逐条打印；通过打印「PR 正文符合模板。」
+- 校验规则在 `skills/zi-guardrails/assets/checks/lib/pr-body.ts`：必须有「背景 / 改动 / 验证 / 备注」四个二级标题，各一次，顺序固定，「验证」小节不能为空；代码块内的伪标题不计入。
 - 模板来源：`.github/pull_request_template.md` 提供四段标题与填写提示。
-- 后续步骤：`npm ci` → `npm run check` → `npm run build --if-present`，PR 门禁不是孤立检查。
+- 后续步骤：`npm ci` → `npm test` → `npm run test:checks` → `npm run check:refs`。本仓库没有聚合 `check`、也没有构建，是相对模板的有意偏离（见 spec 6.7）。
 - 本地复现：用 `PR_BODY="$(gh pr view <PR号> --json body --jq .body)"` 加同一条 node 命令，与 CI 同命令。
 
 以上每条都能在仓库文件里直接核对，未改任何代码。
@@ -73,4 +73,4 @@
 - 适配表里 codex 与 gemini 的调用语法未验证，index.md 会标注「未验证适配」；只有 claude 的语法来自文档。
 - qoder / trae 的能力值仍是假设，未在真实 harness 上验证。
 - 档①需要一个能选模型的 harness 才能补上真实证据。
-- 本次冒烟不涉及 GitHub 远端，PR 门禁只做了本地命令级验证，未在真实 PR 上触发 CI。
+- 本次冒烟不涉及 GitHub 远端，当时 PR 门禁只做了本地命令级验证。2026-12-04 补证：自身 CI 装好后，PR #1–#5 的真实 `check` 均通过。

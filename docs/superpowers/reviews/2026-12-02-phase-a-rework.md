@@ -78,5 +78,5 @@ A 期机械护栏（zi-guardrails）通过验收。zi-setup 的能力绑定默�
 
 - 不代用户提交；写入只做加法；默认 `--audit`。
 - 检查测试后缀 `.nodetest.ts`；脚本零依赖只用 `node:` 内置。
-- 仍待人工（不在返修范围）：ZiLucidRedis ruleset 补 `deletion`/`non_fast_forward`、关 merge commit/rebase；真实项目首次接入装依赖 + `npm run prepare`。
+- 仍待人工（不在返修范围）：ZiLucidRedis ruleset 补 `deletion`/`non_fast_forward`、关 merge commit/rebase —— 2026-12-04 复核已完成（仅允许 squash）；真实项目首次接入装依赖 + `npm run prepare` 仍待做。
 - B 期（zi-mode/playbook/原则/评审团）未实现，不在本清单范围。

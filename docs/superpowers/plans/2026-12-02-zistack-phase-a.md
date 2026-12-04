@@ -2,6 +2,8 @@
 
 状态：已实现（A 期）
 
+勾选口径：执行时的 `- [ ]` 原样保留、不回填勾选；完成状态以本行状态为准。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在 zistack 仓库落地 A 期两个自包含技能——zi-guardrails（幂等装项目机械层 + 只读体检 + 仓库规则审计）与 zi-setup（探测 harness、写 per-harness 绑定、junction 安装技能），并用 zistack 自身狗食验收。

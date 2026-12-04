@@ -29,7 +29,7 @@
 
 pstack 的 harness 绑定点（本 stack 全部排除或中立化）：模型 slug 与 effort、`subagent_type` 注册、自定义模式与 `/loop`、Automations/Bugbot/云代理、转录路径、`.cursor/rules/*.mdc` 与技能发现路径、cursor-team-kit 依赖。
 
-ZiLucidRedis ruleset 已知缺口：缺 `deletion` 与 `non_fast_forward` 两条规则（台账标"需人工"，至今未补），进 A 期审计验收。
+ZiLucidRedis ruleset 已知缺口：曾缺 `deletion` 与 `non_fast_forward` 两条规则（台账标"需人工"）。2026-12-04 复核已补齐，merge commit / rebase 也已关闭（仅允许 squash），该项关闭。
 
 ## 3. 目标、非目标、反目标
 
@@ -170,7 +170,7 @@ zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset �
 - pstack playbook 裁剪丢交叉引用 → 子集对引用闭合，缺引用内联或删。
 - guardrails 实现丢失 → 按 spec 重建，台账 rulings 作约束（如检查测试用 .nodetest.ts 避免被 vitest 收集）。
 - 单人维护范围蔓延 → profile/规则包准入：只有真实项目跑通后才沉淀，不预造。
-- 文件夹改名被会话占用 → 排在全部任务完成后由用户处理；设计与实现期间一律用当前路径 ZiSkills，不阻塞任何任务。
+- 文件夹改名被会话占用 → 改名已于 2026-12-04 前完成（现为 `ZiStack`）；历史文档中 `ZiSkills` 是当时路径，不影响现状。
 
 ## 9. 留给实现者
 
@@ -192,4 +192,4 @@ zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset �
 - 建 GitHub 远端：已完成（`ZRoger95/zistack`，2026-12-02），自身 CI 与 gh 档狗食均已跑通，见 6.7。
 - 设仓库 ruleset 与合并方式：已完成（`protect-master`），见 6.7。
 - 是否把 lint / prettier / commitlint / husky / `check:docs` 也装进自身仓库：已定不装，边界见 6.7 末条；机械层验收改到新项目做。
-- 文件夹 ZiSkills → zistack 改名：排在最后，全部任务完成后由用户自行处理；实现期间一律用当前路径。
+- 文件夹 ZiSkills → zistack 改名：已完成（目录现为 `ZiStack`，2026-12-04 复核）。
