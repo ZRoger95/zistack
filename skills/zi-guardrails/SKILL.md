@@ -17,21 +17,22 @@ description: Use when starting a new project, adding lint / CI / PR gates to an 
 2. **机械层**：`scripts/init.mjs` 探测 → 计划 → 写入 → 报告。只做加法，不覆盖。
 3. **移植层**：模板在 `assets/`，与具体 harness 无关；harness 差异由 zi-setup 的绑定文件承担。
 
-## 两种场景入口
+## 三种场景入口
 
-**新项目（空目录或只有 package.json）**
-
-1. 运行 `node scripts/init.mjs --target <目录> --with docs,pr-gate --apply`。
-2. 按报告安装依赖、跑 `prepare` 初始化提交钩子。
-3. 逐条过判断层清单，删掉不适用的条目。
-4. 跑 `npm run check`，全绿或报告明确列剩余项。
-
-**已有项目（默认只体检）**
+**已有 Node / TypeScript 项目**
 
 1. 先运行 `--audit`，零写入，报告分已就绪 / 待写入 / 冲突 / 人工项。
 2. 读冲突项：已有同名不同内容的文件默认不覆盖，人工合并或显式 `--force`。
 3. 确认后 `--apply` 只补缺失文件；`--patch-package-json` 才合并 scripts 并备份。
 4. 仓库规则用 `--tools gh` 审计；没有命令行登录态时改用 `--tools web` 的人工清单。
+
+**空目录（默认拒绝）**
+
+不替用户选栈：空目录直接零写入退出，并给出两条路——先去建项目（`npm create vite`、`uv init`、`cargo new`），或显式 `--scaffold node-ts|node-js` 要求最小骨架。`--scaffold` 只在空目录上生效，非空目录给了就报错。
+
+**其他技术栈（暂不支持）**
+
+按根目录标记文件判栈：`pyproject.toml`/`requirements.txt` → python，`Cargo.toml` → rust，`go.mod` → go，`pom.xml`/`build.gradle*` → java，`*.csproj` → dotnet，其余为未识别。非 Node 栈零写入退出，并报出命中的标记文件与栈名——别让用户猜脚本为什么不动。audit 同样拒绝：对 Java 项目出一份 Node 安装计划没有意义。
 
 ## 工具档位
 
@@ -58,7 +59,7 @@ description: Use when starting a new project, adding lint / CI / PR gates to an 
 | CI 工作流 | 谁来跑这些检查 | GitHub | `--with pr-gate` |
 | PR 模板 | PR 该写什么 | 无 | `--with pr-gate` |
 | AGENTS.md 与 spec/plan 模板 | 项目规则与文档骨架 | 无 | `--with docs` |
-| 最小项目骨架 | 空目录怎么起步 | 无 | 目标没有 package.json 时 |
+| 最小项目骨架 | 空目录怎么起步 | 无 | 仅显式 `--scaffold node-ts|node-js` |
 | smoke 骨架 | 应用能不能加载 | Playwright | `--with smoke` |
 | fuzz 骨架 | 长跑不变量有没有退化 | vitest、fast-check | `--with fuzz` |
 
@@ -80,8 +81,10 @@ description: Use when starting a new project, adding lint / CI / PR gates to an 
 
 ## 验收
 
-- 空目录 `--apply` 后按报告装依赖，`npm run check` 全绿，或报告明确列剩余人工项。
-- 已有项目 `--audit` 零写入，`git status` 干净。
+- 已有 Node 项目 `--audit` 零写入，`git status` 干净。
+- 空目录默认退出非零且零写入，报告里给出建项目与 `--scaffold` 两条路。
+- Java / Python / Rust / Go 目录退出非零、零写入，且报出命中的标记文件。
+- 空目录 `--scaffold node-ts --apply` 后有 `package.json` 与 `tsconfig.json`，`npm run check` 全绿或报告明确列剩余人工项。
 - 连跑两次 `--apply`，第二次除报告外不改文件，已有文件修改时间不变。
 - 非 React 项目不出现 React 规则或 `.tsx` 条目。
 - `--tools none` 不生成 `.github/`，报告写明未支持。
@@ -90,6 +93,8 @@ description: Use when starting a new project, adding lint / CI / PR gates to an 
 ## 红牌清单
 
 - 生成物在目标项目跑不通，报告却是绿的。
+- 没有 `--scaffold` 就在空目录替用户选栈、写 `package.json`。
+- 对非 Node 栈硬套 Node 检查，或对已有项目静默跳过而不报原因。
 - 已有项目被脚本覆盖，且没有备份或回滚路径。
 - 给非 React 项目塞 React 规则，或给 JS 项目塞 TS 配置。
 - 报告声称「已通过」，但仓库设置从未被读取。

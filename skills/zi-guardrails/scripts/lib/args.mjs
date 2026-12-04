@@ -5,6 +5,7 @@ const VALUE_FLAGS = new Map([
   ['--branch', 'branch'],
   ['--with', 'with'],
   ['--tools', 'tools'],
+  ['--scaffold', 'scaffold'],
   ['--out', 'out'],
 ]);
 
@@ -19,6 +20,7 @@ const PROFILES = new Set(['auto', 'ts', 'js']);
 const PMS = new Set(['auto', 'npm', 'pnpm']);
 const BRANCHES = new Set(['auto', 'master', 'main']);
 const TOOLS = new Set(['auto', 'gh', 'web', 'none']);
+const SCAFFOLDS = new Set(['node-ts', 'node-js']);
 const CAPABILITIES = new Set(['smoke', 'fuzz', 'docs', 'pr-gate', 'react']);
 
 const DEFAULTS = {
@@ -28,6 +30,7 @@ const DEFAULTS = {
   branch: 'auto',
   with: [],
   tools: 'auto',
+  scaffold: null,
   mode: 'audit',
   force: false,
   patchPackageJson: false,
@@ -95,7 +98,7 @@ export function parseArgs(argv) {
       continue;
     }
 
-    const allowed = { branch: BRANCHES, pm: PMS, profile: PROFILES, tools: TOOLS }[name];
+    const allowed = { branch: BRANCHES, pm: PMS, profile: PROFILES, scaffold: SCAFFOLDS, tools: TOOLS }[name];
     if (allowed !== undefined && !allowed.has(value)) {
       return fail(`${flag} 只接受：${[...allowed].join(' | ')}，收到：${value}`);
     }

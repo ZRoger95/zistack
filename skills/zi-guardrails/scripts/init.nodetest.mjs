@@ -33,6 +33,8 @@ function fakeDetection(overrides = {}) {
     isNode: true,
     pm: 'npm',
     profile: 'js',
+    stack: 'node',
+    stackEvidence: 'package.json',
     tools: 'web',
     ...overrides,
   };
@@ -106,6 +108,52 @@ describe('detect', () => {
     writeFileSync(join(root, 'package.json'), '{}');
     assert.equal(detect(root, { runGh: () => false }).tools, 'web');
     assert.equal(detect(root, { runGh: () => true }).tools, 'gh');
+  });
+
+  test('空目录判 empty 栈', () => {
+    const root = tempDir();
+    const result = detect(root, { runGh: () => false });
+    assert.equal(result.stack, 'empty');
+    assert.equal(result.stackEvidence, null);
+  });
+
+  test('只有 .git 与 .agents 仍算空目录', () => {
+    const root = tempDir();
+    mkdirSync(join(root, '.git'));
+    mkdirSync(join(root, '.agents'));
+    assert.equal(detect(root, { runGh: () => false }).stack, 'empty');
+  });
+
+  test('按根目录标记文件判栈并给出证据', () => {
+    const cases = [
+      ['python', 'pyproject.toml'],
+      ['python', 'requirements.txt'],
+      ['rust', 'Cargo.toml'],
+      ['go', 'go.mod'],
+      ['java', 'pom.xml'],
+      ['java', 'build.gradle'],
+      ['php', 'composer.json'],
+      ['ruby', 'Gemfile'],
+    ];
+    for (const [stack, marker] of cases) {
+      const root = tempDir();
+      writeFileSync(join(root, marker), '');
+      const result = detect(root, { runGh: () => false });
+      assert.equal(result.stack, stack, `${marker} 应判 ${stack}`);
+      assert.equal(result.stackEvidence, marker);
+    }
+  });
+
+  test('.csproj 判 dotnet', () => {
+    const root = tempDir();
+    writeFileSync(join(root, 'App.csproj'), '<Project/>');
+    assert.equal(detect(root, { runGh: () => false }).stack, 'dotnet');
+  });
+
+  test('有文件但无标记文件判 unknown', () => {
+    const root = tempDir();
+    writeFileSync(join(root, 'notes.txt'), 'hi');
+    assert.equal(detect(root, { runGh: () => false }).stack, 'unknown');
   });
 });
 
@@ -196,14 +244,49 @@ describe('parseArgs', () => {
 });
 
 describe('runCli', () => {
-  test('非 Node 非空目录退出 2 且零写入', async () => {
+  test('空目录拒绝：退出 2、零写入、提示 --scaffold', async () => {
     const target = tempDir();
-    writeFileSync(join(target, 'index.html'), '<html></html>');
+    const { io, stderr } = ioFor(target, {
+      detect: () => fakeDetection({ isEmpty: true, isNode: false, stack: 'empty', stackEvidence: null }),
+    });
+    const code = await runCli(['--target', target, '--apply'], io);
+    assert.equal(code, 2);
+    assert.deepEqual(readdirSync(target), []);
+    assert.match(stderr.text(), /--scaffold/u);
+  });
+
+  test('Java 目录拒绝：退出 2、报到标记文件、零写入', async () => {
+    const target = tempDir();
+    writeFileSync(join(target, 'pom.xml'), '<project/>');
     const before = readdirSync(target).sort();
-    const { io } = ioFor(target, { detect: () => fakeDetection({ isEmpty: false, isNode: false }) });
+    const { io, stderr } = ioFor(target, {
+      detect: () => fakeDetection({ isNode: false, stack: 'java', stackEvidence: 'pom.xml' }),
+    });
     const code = await runCli(['--target', target, '--apply'], io);
     assert.equal(code, 2);
     assert.deepEqual(readdirSync(target).sort(), before);
+    assert.match(stderr.text(), /pom\.xml/u);
+    assert.match(stderr.text(), /Java/u);
+  });
+
+  test('--scaffold node-ts 在空目录写入骨架', async () => {
+    const target = tempDir();
+    const { io } = ioFor(target, {
+      detect: () => fakeDetection({ isEmpty: true, isNode: false, stack: 'empty', stackEvidence: null }),
+    });
+    const code = await runCli(['--target', target, '--apply', '--scaffold', 'node-ts', '--with', 'docs', '--tools', 'web'], io);
+    assert.equal(code, 0);
+    assert.equal(existsSync(join(target, 'package.json')), true);
+    assert.equal(existsSync(join(target, 'tsconfig.json')), true);
+  });
+
+  test('--scaffold 在非空目录报错且零写入', async () => {
+    const target = tempDir();
+    writeFileSync(join(target, 'package.json'), '{}');
+    const { io } = ioFor(target);
+    const code = await runCli(['--target', target, '--scaffold', 'node-js'], io);
+    assert.equal(code, 2);
+    assert.equal(existsSync(join(target, 'AGENTS.md')), false);
   });
 
   test('--audit 不落盘且返回 0', async () => {

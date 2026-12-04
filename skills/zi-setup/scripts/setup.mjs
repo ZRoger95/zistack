@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readBinding, writeBinding } from './lib/binding.mjs';
+import { bindingPath, writeBinding } from './lib/binding.mjs';
 import { collectEnv, detectHarness, HARNESS_NAMES, hasSignals } from './lib/detect-harness.mjs';
 import { installSkills } from './lib/install.mjs';
 
@@ -120,7 +120,8 @@ export async function runSetup(argv, io = {}) {
 
   const lines = ['# 环境绑定报告', '', describe(info), ''];
 
-  if (info.name === 'unknown') {
+  const isUnknown = info.name === 'unknown';
+  if (isUnknown) {
     lines.push(`未识别当前工具：可用 --harness 指定（${HARNESS_NAMES.join(' | ')}）后重跑刷新绑定。`, '');
   }
 
@@ -131,11 +132,21 @@ export async function runSetup(argv, io = {}) {
       lines.push('## 未找到', '', ...missing.map((name) => `- ${name}：技能仓库里没有这个技能`), '');
     }
     lines.push('下一步：确认后去掉 --audit 重跑；再用工程的护栏入口装项目机械层。', '');
+    if (isUnknown) {
+      lines.push('注：未识别 harness 时不写绑定文件，只链接技能。', '');
+    }
     stdout.write(`${lines.join('\n')}\n`);
     return missing.length > 0 ? 1 : 0;
   }
 
-  writeBinding(target, info);
+  const staleBinding = isUnknown ? bindingPath(target, 'unknown') : null;
+  const removedStale = staleBinding !== null && existsSync(staleBinding);
+  if (removedStale) {
+    rmSync(staleBinding, { force: true });
+  }
+  if (!isUnknown) {
+    writeBinding(target, info);
+  }
   const result = (io.install ?? installSkills)(repoRoot, target, skills, {
     extraDirs: EXTRA_DIRS[info.name] ?? [],
     link: io.link,
@@ -152,8 +163,20 @@ export async function runSetup(argv, io = {}) {
   if (missing.length > 0) {
     lines.push('## 未找到', '', ...missing.map((name) => `- ${name}：技能仓库里没有这个技能`), '');
   }
-  lines.push(`绑定文件：.agents/bindings/${info.name}.md`, '');
-  lines.push('下一步：运行工程的护栏入口装项目机械层与 AGENTS.md 索引。', '');
+  if (removedStale) {
+    lines.push('已清理历史占位绑定：.agents/bindings/unknown.md', '');
+  }
+  if (isUnknown) {
+    lines.push(
+      '绑定文件：未写入（未识别 harness 时不落占位文件，技能已按中性方式链接）',
+      '',
+      '下一步：在目标工具里打开一次本项目，或用 --harness 指定后重跑本脚本，再跑工程护栏入口。',
+      '',
+    );
+  } else {
+    lines.push(`绑定文件：.agents/bindings/${info.name}.md`, '');
+    lines.push('下一步：运行工程的护栏入口装项目机械层与 AGENTS.md 索引。', '');
+  }
 
   stdout.write(`${lines.join('\n')}\n`);
   return result.failed.length > 0 || missing.length > 0 ? 1 : 0;
