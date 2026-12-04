@@ -5,12 +5,35 @@ import { fileURLToPath } from 'node:url';
 
 import { parseArgs } from './lib/args.mjs';
 import { buildScripts, installDependencies, listAssets } from './lib/assets.mjs';
-import { detect } from './lib/detect.mjs';
+import { detect, stackLabel } from './lib/detect.mjs';
 import { classify, readAssetContent } from './lib/plan.mjs';
 import { renderReport } from './lib/report.mjs';
 import { auditRuleset, renderAuditFindings } from './lib/ruleset-audit.mjs';
 
 const NODE_VERSION = '24';
+
+export function refusalFor(detection, options) {
+  if (detection.isEmpty) {
+    if (options.scaffold === null || options.scaffold === undefined) {
+      return [
+        '目标目录是空目录：不代选技术栈，零写入。',
+        '先建项目（如 npm create vite、uv init、cargo new），再回来装护栏；',
+        '确实要 Node 最小骨架时显式加 --scaffold node-ts 或 --scaffold node-js。',
+      ].join('\n');
+    }
+    return null;
+  }
+
+  if (detection.stack !== 'node') {
+    const evidence = detection.stackEvidence === null ? '未命中标记文件' : `检测到 ${detection.stackEvidence}`;
+    return [
+      `目标目录不是 Node 项目：${evidence}（${stackLabel(detection.stack)}），零写入。`,
+      '当前只支持 Node / TypeScript 项目的护栏，该栈暂不支持。',
+    ].join('\n');
+  }
+
+  return null;
+}
 
 export function applyPlaceholders(content, options, detection) {
   const replacements = {
@@ -119,9 +142,18 @@ export async function runCli(argv, io = {}) {
   }
 
   const detection = (io.detect ?? detect)(target, { runGh: io.runGh });
-  if (!detection.isNode && !detection.isEmpty) {
-    stderr.write('目标不是 Node 项目（缺少 package.json），也不是空目录：零写入退出。\n');
+  const refusal = refusalFor(detection, options);
+  if (refusal !== null) {
+    stderr.write(`${refusal}\n`);
     return 2;
+  }
+  if (options.scaffold !== null && options.scaffold !== undefined) {
+    if (!detection.isEmpty) {
+      stderr.write('--scaffold 只在空目录上生效：目标目录已有内容，零写入。\n');
+      return 2;
+    }
+    detection.scaffolded = options.scaffold;
+    detection.profile = options.scaffold === 'node-ts' ? 'ts' : 'js';
   }
   const runGh = io.runGh ?? ((args) => defaultRunGh(args, target));
 
@@ -143,6 +175,9 @@ export async function runCli(argv, io = {}) {
   }
   if (detection.branch === null) {
     manual.push('未能判定默认分支：用 --branch master|main 显式指定后重跑');
+  }
+  if (detection.scaffolded !== undefined) {
+    manual.push(`已按 --scaffold ${detection.scaffolded} 写入最小骨架：package.json 的 name 还是占位值，按项目真实名字改掉`);
   }
 
   const deps = installDependencies(resolved, detection);

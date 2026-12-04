@@ -23,6 +23,8 @@ cd zistack
 
 三步，前两步都是先审计（零写入）再写入。已有项目走同一流程，报告里「冲突待决定」的项默认保留——那通常是项目既定写法，别急着 `--force`。
 
+空目录默认不执行：脚本不替你选技术栈。先建项目（`npm create vite`、`uv init`、`cargo new`），或显式 `--scaffold node-ts|node-js` 要一份最小骨架。其他栈（python / rust / go / java 等）当前零写入退出，报告会说清按哪个标记文件判出来的。
+
 **1. 装技能（harness 侧）**
 
 ```bash
@@ -70,12 +72,13 @@ init.mjs（报告分四段：已就绪 / 本次写入 / 冲突待决定 / 需要
 |---|---|
 | `--with` | 可选 `docs` `pr-gate` `smoke` `fuzz` `react`，默认全不装 |
 | `--tools` | `gh` / `web` / `none`，默认 `auto`；请求 `gh` 但无登录态时自动降级 `web` |
+| `--scaffold` | `node-ts` / `node-js`，只在空目录上生效，显式写最小骨架 |
 | `--force` | 覆盖同名冲突文件，默认保留 |
 | `--patch-package-json` | 合并缺失的 scripts，备份 `package.json.bak`；不加则完全不碰 `package.json` |
 | `--profile` / `--pm` / `--branch` | 覆盖自动探测：ts / js、npm / pnpm、master / main |
 | `--out <路径>` | 报告写到指定文件，默认审计打印到终端、apply 落在目标项目 |
 
-init 只接受 Node 项目（有 `package.json`）或空目录，其余零写入退出。
+init 只处理 Node / TypeScript 项目：空目录默认拒绝，其他栈（python / rust / go / java / .NET / php / ruby）零写入退出并报出命中的标记文件。
 
 </details>
 

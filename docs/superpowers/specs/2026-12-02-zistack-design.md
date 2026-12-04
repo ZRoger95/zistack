@@ -193,3 +193,11 @@ zistack 是 zi-guardrails 的第一个真实对象，先只吃 CI 与 ruleset �
 - 设仓库 ruleset 与合并方式：已完成（`protect-master`），见 6.7。
 - 是否把 lint / prettier / commitlint / husky / `check:docs` 也装进自身仓库：已定不装，边界见 6.7 末条；机械层验收改到新项目做。
 - 文件夹 ZiSkills → zistack 改名：已完成（目录现为 `ZiStack`，2026-12-04 复核）。
+
+## 11. 变更记录
+
+2026-12-04，新项目试跑后修正两处越界：
+
+- init.mjs 不再替用户选栈。空目录默认零写入退出，给出「先建项目」与 `--scaffold node-ts|node-js` 两条路；`--scaffold` 只在空目录生效。此前空目录直接写 `package.json` + `tsconfig.json`，等于替用户做了技术选型。
+- 准入从布尔 `isNode` 改为判栈。根目录标记文件映射 python / rust / go / java / dotnet / php / ruby；非 Node 栈零写入退出并报出命中的标记文件，audit 同样拒绝。当前实现范围仍只到 Node / TypeScript，跨栈护栏不在本期。
+- zi-setup 探测落 `unknown` 时不再写 `.agents/bindings/unknown.md`，只链接技能；历史占位文件在下次 apply 时清理。全 assumed 的绑定没有下游价值。
